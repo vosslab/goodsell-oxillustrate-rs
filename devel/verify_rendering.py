@@ -43,7 +43,7 @@ def scene_settings(reference: pathlib.Path, root: pathlib.Path) -> dict:
 			'fog': {'color': fog[3:6], 'front': fog[6], 'back': fog[7]},
 			'shadows': {'enabled': bool(shadow[0]), 'decrement': shadow[1],
 				'slope': shadow[2], 'threshold': shadow[3], 'brightness_floor': shadow[4]},
-			'outlines': {'contour_enabled': True, 'subunit_enabled': True,
+			'outlines': {'adaptive': False, 'contour_enabled': True, 'subunit_enabled': True,
 				'residue_enabled': True, 'kernel': int(contour[2]),
 				'contour': {'low': contour[0], 'high': contour[1]},
 				'subunit': {'low': subunit[0], 'high': subunit[1]},

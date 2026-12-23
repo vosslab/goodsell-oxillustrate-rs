@@ -130,7 +130,8 @@ light or dark pages and slides. Choose native WebP simply by changing the output
 Use `--width` and `--height` for a different image size. More options and scene-file guidance
 are in [USAGE.md](USAGE.md).
 The nucleosome, GroEL/GroES, and rhinovirus scenes use a smaller contour neighborhood
-(`"outlines": {"kernel": 3}`) so dense atomic detail stays lightly outlined at these image sizes.
+(`"outlines": {"adaptive": false, "kernel": 3}`) to preserve their original rendering.
+Pass `--adaptive-outlines` to use the new default with these scenes.
 
 To refresh all gallery images, run [devel/render_gallery.sh](../devel/render_gallery.sh).
 The refresh helper uses the native downloader and renderer to write lossless WebPs with alpha

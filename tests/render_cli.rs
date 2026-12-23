@@ -432,6 +432,12 @@ fn cli_errors_preserve_input_config_and_existing_output() {
 
 #[test]
 fn transparent_formats_preserve_alpha_and_composite_without_a_matte() {
+    for adaptive in [false, true] {
+        check_transparent_formats(adaptive);
+    }
+}
+
+fn check_transparent_formats(adaptive: bool) {
     let temporary = TemporaryDirectory::new();
     let input = temporary.0.join("one.pdb");
     fs::write(&input, PDB).unwrap();
@@ -442,6 +448,7 @@ fn transparent_formats_preserve_alpha_and_composite_without_a_matte() {
         ..SceneSettings::default()
     };
     settings.framing.scale = Some(10.0);
+    settings.outlines.adaptive = adaptive;
     let transparent =
         oxillustrate::render(&oxillustrate::prepare_scene(&structure, &settings).unwrap()).unwrap();
     let alpha = transparent.alpha.as_ref().unwrap();

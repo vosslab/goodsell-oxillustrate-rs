@@ -8,6 +8,16 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-23: Explore gradients and other SVG techniques for molecular illustrations.
+
+- 2026-12-23: Make adaptive outlines the default.
+
+- 2026-12-23: Compare lysozyme 2LYZ with the 50S ribosomal subunit 1JJ2 or a similar structure
+  to test rendering across molecular sizes.
+
+- 2026-12-23: Improve black border consistency for large and small molecules at different zoom
+  levels. Separately, explore a way to make a protein SVG that looks close to the raster image.
+
 - 2026-11-12: Use alpha transparency for repository illustrations so they blend into GitHub
   Markdown pages; do not force white backgrounds in the example scenes.
 

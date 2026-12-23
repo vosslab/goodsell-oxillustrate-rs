@@ -48,6 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut alpha = scene.background.is_none().then(Vec::new);
     let mut bounds = [scene.height as usize, scene.width as usize, 0, 0];
     let shading = shading::Shading::new(&scene, &buffer);
+    let outline_opacity = outlines::opacity_map(&scene, &buffer)?;
     let pass_start = Instant::now();
     for row in 0..scene.height as usize {
         for col in 0..scene.width as usize {
@@ -55,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let owner = buffer.atom_index[index].map_or(0, |id| id + 1);
             writeln!(depth, "{:.12} {owner}", buffer.depth[index])?;
             mask.extend([if owner == 0 { 255 } else { 0 }; 3]);
-            let opacity = outlines::opacity(&scene, &buffer, row, col);
+            let opacity = outline_opacity(row, col);
             if owner != 0 || opacity > 0.0 {
                 bounds[0] = bounds[0].min(row);
                 bounds[1] = bounds[1].min(col);

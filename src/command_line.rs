@@ -43,6 +43,12 @@ struct Arguments {
     /// Override scene background; transparent is the default without a scene color.
     #[arg(long, value_enum)]
     background: Option<Background>,
+    /// Use scale-aware borders (default), overriding a reference scene.
+    #[arg(long, conflicts_with = "reference_outlines")]
+    adaptive_outlines: bool,
+    /// Use the original outline kernels instead of adaptive borders.
+    #[arg(long)]
+    reference_outlines: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -99,6 +105,11 @@ pub fn run() -> Result<(), Error> {
             Background::White => Some([1.0; 3]),
             Background::Black => Some([0.0; 3]),
         };
+    }
+    if arguments.adaptive_outlines {
+        settings.outlines.adaptive = true;
+    } else if arguments.reference_outlines {
+        settings.outlines.adaptive = false;
     }
     settings.validate()?;
     let structure = match (&arguments.input, &arguments.pdb) {

@@ -3,6 +3,115 @@
 use crate::raster::FrameBuffer;
 use crate::{Scene, Sphere, Thresholds};
 
+/// Build strokes once per frame. The reference kernels still sample on demand.
+pub(crate) fn opacity_map<'a>(
+    scene: &'a Scene,
+    buffer: &'a FrameBuffer,
+) -> Result<impl Fn(usize, usize) -> f64 + 'a, crate::Error> {
+    let width = buffer.width as usize;
+    let mut mask = Vec::new();
+    if scene.outlines.adaptive {
+        mask.try_reserve_exact(buffer.depth.len())
+            .map_err(|_| crate::Error::Allocation {
+                width: buffer.width,
+                height: buffer.height,
+            })?;
+        mask.resize(buffer.depth.len(), 0u8);
+        for row in 0..buffer.height as usize {
+            for col in 0..width {
+                let index = row * width + col;
+                for (dr, dc) in [(0, 1), (1, 0)] {
+                    if row + dr >= buffer.height as usize || col + dc >= width {
+                        continue;
+                    }
+                    let next = index + dr * width + dc;
+                    if let Some((radius, strength)) = stroke(scene, buffer, index, next) {
+                        stamp(
+                            &mut mask,
+                            width,
+                            [row as f64 + dr as f64 * 0.5, col as f64 + dc as f64 * 0.5],
+                            radius,
+                            strength,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(move |row, col| {
+        if mask.is_empty() {
+            opacity(scene, buffer, row, col)
+        } else {
+            smooth(&mask, width, row, col)
+        }
+    })
+}
+
+/// Union round strokes so corners carry the same ink as straight lines.
+fn stamp(mask: &mut [u8], width: usize, [y, x]: [f64; 2], radius: f64, strength: f64) {
+    let reach = radius + 0.5;
+    let bottom = ((y + reach) as usize).min(mask.len() / width - 1);
+    let right = ((x + reach) as usize).min(width - 1);
+    for row in (y - reach).ceil() as usize..=bottom {
+        for col in (x - reach).ceil() as usize..=right {
+            let distance = ((row as f64 - y).powi(2) + (col as f64 - x).powi(2)).sqrt();
+            let coverage = (reach - distance).clamp(0.0, 1.0);
+            let pixel = &mut mask[row * width + col];
+            *pixel = (*pixel).max((255.0 * strength * coverage).round() as u8);
+        }
+    }
+}
+
+/// Smooth the staircase from integer sphere samples, retaining a black core.
+fn smooth(mask: &[u8], width: usize, row: usize, col: usize) -> f64 {
+    let left = col.saturating_sub(1);
+    let right = (col + 1).min(width - 1);
+    let line = |r: usize| {
+        let start = r * width;
+        u32::from(mask[start + left])
+            + 2 * u32::from(mask[start + col])
+            + u32::from(mask[start + right])
+    };
+    let sum =
+        line(row.saturating_sub(1)) + 2 * line(row) + line((row + 1).min(mask.len() / width - 1));
+    ((f64::from(sum) / (16.0 * 255.0) - 0.16) / 0.62).clamp(0.0, 1.0)
+}
+
+fn stroke(scene: &Scene, buffer: &FrameBuffer, i: usize, j: usize) -> Option<(f64, f64)> {
+    let settings = &scene.outlines;
+    let (a, b) = (buffer.atom_index[i], buffer.atom_index[j]);
+    if a == b {
+        return None;
+    }
+    // Stroke radii in pixels. Sublinear growth keeps close-ups legible, while
+    // the minimum protects the silhouette when atoms span only a few samples.
+    let scale = scene.pixels_per_angstrom;
+    let radius = (0.52 * scale.sqrt()).clamp(1.25, 3.0);
+    let (Some(a), Some(b)) = (a, b) else {
+        return (settings.contour_enabled || settings.subunit_enabled).then_some((radius, 1.0));
+    };
+    let (a, b) = (&scene.spheres[a], &scene.spheres[b]);
+    if settings.subunit_enabled
+        && (a.chain_id, a.assembly_instance) != (b.chain_id, b.assembly_instance)
+    {
+        return Some((radius * 0.85, 1.0));
+    }
+    if settings.residue_enabled
+        && let (Some(p), Some(q)) = (a.residue_number, b.residue_number)
+        && p.abs_diff(q) as f64 > settings.residue_difference
+    {
+        return Some((radius * 0.65, 1.0));
+    }
+    if !settings.contour_enabled {
+        return None;
+    }
+    let jump = (buffer.depth[i] - buffer.depth[j]).abs() / scale;
+    let fraction = (jump - settings.depth_min) / (settings.depth_max - settings.depth_min);
+    let strength = ((fraction - 0.2) / 0.55).clamp(0.0, 1.0);
+    let detail = (scale / 6.0).clamp(0.25, 1.0);
+    (strength > 0.0).then_some((radius * 0.65, strength * detail))
+}
+
 pub(crate) fn opacity(scene: &Scene, buffer: &FrameBuffer, row: usize, col: usize) -> f64 {
     let row = row as isize;
     let col = col as isize;
@@ -345,5 +454,54 @@ mod tests {
         scene.outlines.subunit_enabled = false;
         scene.outlines.residue_enabled = false;
         assert_eq!(opacity(&scene, &buffer, 4, 4), 0.0);
+    }
+
+    #[test]
+    fn adaptive_silhouette_has_a_black_core_and_bounded_width() {
+        let (mut scene, mut buffer) = fixture();
+        scene.outlines.adaptive = true;
+        scene.outlines.contour_enabled = true;
+        for row in buffer.atom_index.chunks_mut(9) {
+            row[5..].fill(None);
+        }
+        let mut widths = Vec::new();
+        for scale in [1.0, 16.0, 100.0, 200.0] {
+            scene.pixels_per_angstrom = scale;
+            let alpha = opacity_map(&scene, &buffer).unwrap();
+            assert_eq!(alpha(4, 4), 1.0);
+            assert_eq!(alpha(4, 5), 1.0);
+            assert_eq!(alpha(0, 5), 1.0);
+            assert_eq!(alpha(4, 0), 0.0);
+            let line = (0..9).map(|c| alpha(4, c)).collect::<Vec<_>>();
+            assert!(line.iter().any(|&a| a > 0.0 && a < 1.0));
+            widths.push(line.iter().sum::<f64>());
+        }
+        assert!(widths[0] < widths[1] && widths[1] < widths[2]);
+        assert_eq!(widths[2], widths[3]);
+    }
+
+    #[test]
+    fn adaptive_edges_distinguish_identity_from_surface_depth() {
+        let (mut scene, mut buffer) = fixture();
+        scene.outlines.adaptive = true;
+        buffer.atom_index[41] = Some(1);
+        scene.spheres[1].assembly_instance = 1;
+        scene.spheres[1].residue_number = Some(30);
+        assert!(stroke(&scene, &buffer, 40, 41).is_none());
+        scene.outlines.subunit_enabled = true;
+        assert_eq!(stroke(&scene, &buffer, 40, 41).unwrap().1, 1.0);
+        scene.outlines.subunit_enabled = false;
+        scene.outlines.residue_enabled = true;
+        assert!(stroke(&scene, &buffer, 40, 41).is_some());
+        scene.outlines.residue_enabled = false;
+        scene.outlines.contour_enabled = true;
+        assert!(stroke(&scene, &buffer, 40, 41).is_none());
+        buffer.depth[41] -= 5.0;
+        let far = stroke(&scene, &buffer, 40, 41).unwrap().1;
+        scene.pixels_per_angstrom = 10.0;
+        buffer.depth[41] = buffer.depth[40] - 50.0;
+        assert!(stroke(&scene, &buffer, 40, 41).unwrap().1 > far);
+        buffer.atom_index[41] = Some(0);
+        assert!(stroke(&scene, &buffer, 40, 41).is_none());
     }
 }

@@ -42,11 +42,12 @@ pub fn render_with_bounds(scene: &Scene) -> Result<(RenderedImage, [u32; 2]), Er
         None
     };
     let shading = Shading::new(scene, &buffer);
+    let outline_opacity = outlines::opacity_map(scene, &buffer)?;
     // Bounds use coverage, so atoms matching an opaque background are still retained.
     let mut bounds = [scene.height as usize, scene.width as usize, 0, 0];
     for row in 0..scene.height as usize {
         for column in 0..scene.width as usize {
-            let opacity = outlines::opacity(scene, &buffer, row, column);
+            let opacity = outline_opacity(row, column);
             let occupied = buffer.atom_index[row * scene.width as usize + column].is_some();
             if occupied || opacity > 0.0 {
                 bounds[0] = bounds[0].min(row);

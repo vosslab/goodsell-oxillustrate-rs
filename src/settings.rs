@@ -199,6 +199,8 @@ pub struct Thresholds {
 #[serde(default, deny_unknown_fields)]
 /// Independent contour, subunit, and residue outline passes.
 pub struct OutlineSettings {
+    /// Draw scale-aware strokes by default. Set false to use the reference kernels.
+    pub adaptive: bool,
     /// Enable the silhouette contour pass.
     pub contour_enabled: bool,
     /// Enable boundaries between assembly subunits.
@@ -224,6 +226,7 @@ pub struct OutlineSettings {
 impl Default for OutlineSettings {
     fn default() -> Self {
         Self {
+            adaptive: true,
             contour_enabled: true,
             subunit_enabled: true,
             residue_enabled: true,
@@ -396,6 +399,19 @@ fn nonnegative(name: &str, value: f64) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adaptive_outlines_are_the_default_for_rust_and_partial_scenes() {
+        assert!(SceneSettings::default().outlines.adaptive);
+        for json in [r#"{}"#, r#"{"outlines":{"residue_enabled":false}}"#] {
+            let settings: SceneSettings = serde_json::from_str(json).unwrap();
+            assert!(settings.outlines.adaptive);
+        }
+        let reference: SceneSettings =
+            serde_json::from_str(r#"{"outlines":{"adaptive":false,"kernel":3}}"#).unwrap();
+        assert!(!reference.outlines.adaptive);
+        assert_eq!(reference.outlines.kernel, 3);
+    }
 
     #[test]
     fn defaults_and_partial_json_are_valid() {

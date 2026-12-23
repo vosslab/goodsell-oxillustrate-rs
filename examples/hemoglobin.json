@@ -27,6 +27,7 @@
     "brightness_floor": 0.2
   },
   "outlines": {
+    "adaptive": false,
     "contour_enabled": true,
     "subunit_enabled": true,
     "residue_enabled": true,

@@ -1,0 +1,9 @@
+{
+  "orientation": [15, 20, 0],
+  "atom_rules": [
+    {"selector": {"kind": "polymer", "chain": {"id": "0"}}, "color": [0.55, 0.73, 0.86]},
+    {"selector": {"kind": "polymer", "chain": {"id": "9"}}, "color": [0.55, 0.73, 0.86]},
+    {"selector": {"kind": "polymer"}, "color": [0.98, 0.83, 0.38]},
+    {"selector": {}, "omit": true}
+  ]
+}

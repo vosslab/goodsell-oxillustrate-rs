@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-23
+
+### Additions and New Features
+
+- Shade editable SVG circles with shared radial gradients. Keep the original depth tint
+  available with `--flat`. Add 2LYZ and 1JJ2 shading comparisons and a standalone
+  [lysozyme SVG](screenshots/2lyz_gradient.svg).
+
+- Compare 2LYZ and 1JJ2 at 320 and 800 pixels using the same scene, with repeatable
+  [rendering and near-black coverage measurements](../devel/compare_outlines.sh).
+
+- Make adaptive outlines the default for PNG, WebP and the render-pass diagnostic.
+  Use `--reference-outlines` or JSON `outlines.adaptive: false` for the original kernels.
+  Pin bundled scenes with explicit kernels and fidelity checks to reference mode.
+  Use `--adaptive-outlines` to override those scenes. Rust callers using exhaustive
+  `OutlineSettings` literals should add `adaptive: true` for the new default.
+- Add a geometry-only [SVG example](../examples/protein_svg.rs) and compare both raster
+  styles with SVG for lysozyme and GroEL/GroES at two scales in [USAGE.md](USAGE.md).
+
 ## 2026-11-12
 
 ### Additions and New Features

@@ -3,7 +3,7 @@
   "height": 750,
   "assembly": "1",
   "orientation": [15, 70, 0],
-  "outlines": {"kernel": 3},
+  "outlines": {"adaptive": false, "kernel": 3},
   "atom_rules": [
     {"selector": {"chain": {"id": "O"}}, "color": [0.97, 0.59, 0.55]},
     {"selector": {"chain": {"id": "P"}}, "color": [0.97, 0.59, 0.55]},

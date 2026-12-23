@@ -91,6 +91,8 @@ illustrate [INPUT | --pdb ID] --output <OUTPUT> [OPTIONS]
 | `--metadata PATH` | Optional JSON with original canvas dimensions and crop origin |
 | `--background` | Override JSON with `transparent`, `white`, or `black` |
 | `--scene` | Read partial scene settings from a JSON file |
+| `--adaptive-outlines` | Use scale-aware borders (default), overriding a reference scene |
+| `--reference-outlines` | Use the original outline kernels |
 | `--width`, `--height` | Override render canvas dimensions in pixels, before trimming |
 | `--dpi` | Print resolution in pixels per inch; default 300; does not resample |
 | `--model` | Select a positive deposited model number |
@@ -133,7 +135,8 @@ the canvas dimensions provides more pixels when using automatic framing; an expl
 `framing.scale` fixes the molecular scale in pixels per Angstrom. The existing canvas limit is
 16,777,216 pixels. Trimming can change the aspect ratio and printed size. Add any whitespace
 afterward in your publishing application. PNG/WebP remain RGB formats; CMYK conversion and page layout
-belong in your publishing application. SVG is outside this per-pixel renderer.
+belong in your publishing application. A separate [SVG experiment](#experimental-svg-output)
+draws the prepared geometry.
 
 ## Scene settings
 
@@ -164,15 +167,78 @@ for label IDs. A matching rule changes only supplied appearance fields; `"omit":
 water or hydrogen. Full field definitions and defaults are documented on `SceneSettings` in
 [src/settings.rs](../src/settings.rs) and in generated Rust API documentation.
 
-### Lighter outlines and shadows
+### Adaptive black outlines
 
-If a large assembly looks too dark or densely inked, use this in its scene file:
+PNG and WebP use adaptive outlines by default. To reproduce the previous appearance, pass
+`--reference-outlines` or set `{"outlines": {"adaptive": false}}`. When migrating an older
+scene with a custom kernel or count thresholds, add `"adaptive": false` inside `outlines`
+to keep those settings active.
 
-```json
-{"outlines": {"kernel": 3}}
+The bundled GroEL/GroES scene specifies reference outlines. Override it with this command.
+
+```bash
+./target/release/illustrate --pdb 1aon --scene examples/gallery/groel_groes.json \
+  --width 800 --height 800 --adaptive-outlines --output output/groel.png
 ```
 
-This uses a 3 x 3 contour neighborhood instead of the default 5 x 5 neighborhood. The smaller
+The silhouette grows from about 2.5 to 6 pixels wide as you zoom in. Subunit boundaries
+stay prominent while depth lines fade as atoms get smaller. Scale follows pixels per
+Angstrom, so changing DPI alone leaves the strokes unchanged. Adaptive mode uses the three
+pass switches, depth range and residue difference. The kernel and count thresholds apply
+only to reference outlines.
+
+**From left to right** the columns show the original reference settings, adaptive outlines and the flat SVG
+experiment. The top row shows [lysozyme](https://www.rcsb.org/structure/1LZ1) and the bottom
+row shows [GroEL/GroES](https://www.rcsb.org/structure/1AON). Each render uses the corresponding
+[gallery scene](../examples/gallery/) with width and height set to 320 pixels before trimming.
+
+![Gallery, adaptive and SVG views at 320 pixels](screenshots/outline_comparison_320.webp)
+
+[Open the same comparison at 800 pixels](screenshots/outline_comparison_800.webp).
+The middle column shows the clearest separation between blue subunits at the smaller size.
+The SVG column retains more fine lines inside those subunits.
+
+### Lysozyme and the 50S subunit
+
+The top row shows [2LYZ lysozyme](https://www.rcsb.org/structure/2LYZ) and the bottom row
+shows the [1JJ2 large ribosomal subunit](https://www.rcsb.org/structure/1JJ2). Both use
+[one scene](../examples/outline_comparison.json) with gold protein and blue ribosomal RNA
+(author chains 0 and 9). Each molecule fits its own square canvas. The two rows show
+different molecular scales, with 1,001 and 90,418 polymer atoms respectively.
+
+**Left to right** are reference raster, adaptive raster (the default) and flat SVG. At 320 pixels
+the reference kernel obscures much of the ribosome. Adaptive outlines separate RNA from protein but
+still leave some heavy black spots. The SVG keeps finer detail with flatter shading.
+
+![2LYZ and 1JJ2 across three rendering modes](screenshots/2lyz_1jj2_320.webp)
+
+[View the 800-pixel comparison](screenshots/2lyz_1jj2_800.webp).
+
+| Canvas side | Structure | Reference | Adaptive | Flat SVG |
+| --- | --- | ---: | ---: | ---: |
+| 320 px | 2LYZ | 13.8% | 8.2% | 9.2% |
+| 800 px | 2LYZ | 4.7% | 8.1% | 7.0% |
+| 320 px | 1JJ2 | 66.8% | 21.9% | 11.3% |
+| 800 px | 1JJ2 | 23.4% | 8.7% | 9.2% |
+
+Percentages measure near-black coverage. Pixels with all RGB channels below 32 out of 255
+count toward the numerator. Both numerator and total image area are weighted by alpha.
+This measures how much of the molecule appears dark, including shadows. It cannot distinguish
+a continuous border from scattered black dots.
+
+Run `bash devel/compare_outlines.sh` with Cargo, curl, jq, rsvg-convert and ImageMagick 7.
+The [script](../devel/compare_outlines.sh) downloads the coordinates once, prints the coverage
+and saves PNGs, editable SVGs and comparison sheets under `target/outline_comparison/`.
+
+### Lighter outlines and shadows
+
+To use the lighter of the two depth-based reference kernels, set these scene options.
+
+```json
+{"outlines": {"adaptive": false, "kernel": 3}}
+```
+
+This uses a 3 x 3 contour neighborhood. Reference kernel 4 uses a 5 x 5 neighborhood. The smaller
 neighborhood keeps fine surface detail from turning into thick black lines when many atoms fit
 in a small image. The capsid scene and the larger gallery assemblies use this setting; shadows
 and subunit boundaries stay enabled.
@@ -181,6 +247,41 @@ For softer shadows, use `"shadows": {"brightness_floor": 0.7}`. A larger floor l
 shadows can become; the default is 0.2. To disable shadows entirely, use
 `"shadows": {"enabled": false}`. To disable depth contours while retaining subunit boundaries,
 use `"outlines": {"contour_enabled": false}`. These are scene settings passed with `--scene`.
+
+## Experimental SVG output
+
+**Left to right** are adaptive raster, flat SVG and shaded SVG for 2LYZ and 1JJ2.
+The broad highlight and darker lower edge give lysozyme more depth. The effect is subtle
+on the ribosome because each atom covers fewer pixels.
+
+![Adaptive raster, flat SVG and shaded SVG at 320 pixels](screenshots/svg_gradient_320.webp)
+
+[Compare at 800 pixels](screenshots/svg_gradient_800.webp) or
+[open the editable lysozyme SVG](screenshots/2lyz_gradient.svg).
+
+Use a local coordinate file and a scene JSON file. The example writes SVG to standard output.
+Choose a separate output path because the shell opens it before the example runs.
+
+```bash
+mkdir -p output
+cargo run --release --locked --example protein_svg -- \
+  examples/sample.pdb examples/gallery/lysozyme.json > output/sample.svg
+```
+
+Replace `examples/sample.pdb` with a local `1lz1.cif` to draw lysozyme. The example reuses
+the scene's assembly, orientation, atom rules, fog and background. It paints black circles
+behind nearby colored circles so adjacent atoms merge. The file contains editable vector
+circles and scales without a pixel grid.
+
+Circle order follows atom centers, so intersecting surfaces can overlap differently.
+The SVG uses depth tint and shared radial gradients when scene shadows are enabled. Add
+`--flat` after the Cargo `--` to keep only the depth tint. Disable shadows in the scene
+to retain just the base colors and fog. In a vector editor, changing one gradient in
+`<defs>` updates every atom with that depth-tinted color.
+
+The lighting is illustrative. Raster outline controls and separate subunit and residue
+lines are absent. Each projected atom contributes two circles, including hidden atoms.
+At 800 pixels the shaded files were about 158 KiB for 2LYZ and 11.9 MiB for 1JJ2.
 
 ## Rust API
 

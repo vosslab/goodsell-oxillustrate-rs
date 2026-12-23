@@ -22,6 +22,34 @@ authoritative code or contract document, rather than a person.
 **Owner.** <the authoritative code or contract doc>
 ```
 
+### Scale-aware raster borders
+
+**Decision.** Default to adaptive outlines and keep the reference kernels selectable. Place strokes
+between adjacent samples and use pixels per Angstrom to set stroke width and depth detail.
+
+**Why.** A fixed neighborhood can darken dense assemblies and leave thin edges on close-ups.
+The 2LYZ and 1JJ2 comparisons showed more consistent near-black coverage with adaptive strokes.
+
+**Consequence.** Scenes that need reference kernels set `outlines.adaptive` to false.
+Adaptive mode uses one extra byte per canvas pixel. Both modes share shading,
+alpha composition, trim bounds and diagnostic output.
+
+**Owner.** [src/outlines.rs](../src/outlines.rs) and [src/render.rs](../src/render.rs).
+
+### Geometry-only SVG experiment
+
+**Decision.** Keep SVG generation in a Rust example that consumes the prepared scene and draws
+depth-ordered circles with recessed black borders.
+
+**Why.** This tests scalable output independently of the pixel-based surface renderer.
+
+**Consequence.** The example shares molecular selection and projection. Its overlap, shading
+and line placement are approximations. Reuse a radial gradient for each depth-tinted RGB
+color and reduce contrast at small projection scales. This keeps dense surfaces readable
+and lets editors adjust many atoms together. The flat option preserves the baseline.
+
+**Owner.** [examples/protein_svg.rs](../examples/protein_svg.rs).
+
 ### Native licensing and reference lifetime
 
 **Decision.** Implement the documented mathematics and behavior as new native Rust code under
