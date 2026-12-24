@@ -316,7 +316,7 @@ def draw_pair_key(
 		fill="#14635b", font=fonts["key_title"], anchor="lt",
 	)
 	lines = (
-		"Each label gives the letter and its",
+		"Labels give the letter and the",
 		"Protein Data Bank (PDB) code.",
 		"Uppercase and lowercase use",
 		"separate sets of PDB entries.",

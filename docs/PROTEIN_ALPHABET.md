@@ -114,7 +114,8 @@ Local bundles may be present as `output/vosslab_found.zip` and
 alphabet build. Look in `output/found_letters/` for `wow_mom.png`, `vosslab_turn.mp4`,
 `fonts/vosslab_found.ttf`, `fonts/vosslab_found_color.ttf`, and the SVG wordmarks
 `logos/vosslab.svg`, `logos/vosslab_compact.svg`, and `logos/vosslab_one_ink.svg`.
-The color font uses the `sbix` table.
+The color font uses the `sbix` table. Use the outline font for smaller text. On macOS, some
+color-font pairs touch at 16 px, while 24 px and above work better.
 
 ## Earlier selected-chain edition
 

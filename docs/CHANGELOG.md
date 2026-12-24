@@ -10,7 +10,8 @@
   Point to the protein alphabet guide from [USAGE.md](USAGE.md).
 
 - Update the two optional local Found fonts and specimens to revised artwork, version 1.001,
-  distinct from the classic fonts.
+  distinct from the classic fonts. Recommend the outline font for smaller text. On macOS, use
+  the color font at 24 px and above because some pairs touch at 16 px.
 
 - Document [other protein alphabets](OTHER_PROTEIN_ALPHABETS.md) with a `Wow` example.
   Update the credits and compare ten earlier and revised capitals in the
@@ -65,6 +66,11 @@
 
 - Regenerate [docs/screenshots/vosslab.webp](screenshots/vosslab.webp) with transparency so it
   works on light and dark pages, and refresh the local protein wordmark delivery kits.
+
+### Developer Tests and Notes
+
+- Add focused offline Found alphabet regression coverage for complete eligible assemblies, the
+  5,000-atom minimum, and distinct uppercase/lowercase PDB entries.
 
 ## 2026-12-23
 
