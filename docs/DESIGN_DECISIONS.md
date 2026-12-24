@@ -22,6 +22,72 @@ authoritative code or contract document, rather than a person.
 **Owner.** <the authoritative code or contract doc>
 ```
 
+### Protein alphabet views
+
+**Decision.** Render protein heavy atoms from RCSB PDB biological assembly 1 at
+independent scales. Prefer large multimers and use whole-chain selections when
+they improve the silhouette.
+
+**Why.** Dense molecular surfaces show detail at wordmark sizes. Whole-chain
+selections preserve subunit positions and make openings and strokes legible.
+
+**Consequence.** Keep at least 5,000 eligible atoms per glyph and publish the PDB
+accession, chain IDs, rotation, and count. The 52 glyphs use 28 structures;
+uppercase G and lowercase w are the single-chain exceptions. Treat the drawings
+as letterforms with independently fitted scales.
+
+**Owner.** [examples/alphabet.csv](../examples/alphabet.csv) and
+[devel/render_alphabet.py](../devel/render_alphabet.py).
+
+### Uppercase and lowercase
+
+**Decision.** Keep uppercase and lowercase in the alphabet and support mixed-case
+composition. Use Atkinson Hyperlegible Next Bold as the target and apply its
+vertical metrics in the writer.
+
+**Why.** Both cases let a wordmark retain its capitalization, and the shared
+baseline preserves distinctions such as the descenders on p and q.
+
+**Consequence.** Provide both glyph sets. Preserve each molecular view's aspect
+ratio when fitting its height to the reference letter.
+
+**Owner.** [devel/alphabet_words.py](../devel/alphabet_words.py) and
+[examples/alphabet_words.html](../examples/alphabet_words.html).
+
+### Offline wordmark palettes
+
+**Decision.** Offer Multicolor as the default writer palette, Ocean and coral as
+an approximate logo palette, and One ink with a color picker. Keep the standard
+multicolor sample separate from the custom primary wordmark.
+
+**Why.** Multicolor shows the protein letterforms clearly, while a restrained
+palette makes the lowercase logo composition recognizable and a single ink
+supports monochrome use.
+
+**Consequence.** Keep palette selection available offline. Treat delivery logos,
+fonts, and bundles as optional local extras that the three core builders do not
+regenerate.
+
+**Owner.** [Writer example](../examples/alphabet_words.html),
+[wordmark generator](../devel/alphabet_words.py), and
+[protein alphabet guide](PROTEIN_ALPHABET.md).
+
+### Wordmark preview and export
+
+**Decision.** Keep preview paper contrast and on-screen fitting separate from transparent
+PNG export. Make the primary custom wordmark reproducible from the existing alphabet render.
+
+**Why.** Light One ink needs a contrasting preview surface, and long phrases need readable
+scrolling or fitting. Those display choices should not alter exported pixels. Reproducing the
+hand-spaced primary wordmark gives the selected composition a repeatable source.
+
+**Consequence.** Preserve transparent PNG output independently of preview paper and scale.
+Keep the standard Multicolor sample and other optional logo and font products distinct.
+
+**Owner.** [Writer example](../examples/alphabet_words.html),
+[primary logo builder](../devel/vosslab_logo.py), and
+[protein alphabet guide](PROTEIN_ALPHABET.md).
+
 ### Classroom examples
 
 **Decision.** Pair a downloadable figure with a question and a reproducible command.

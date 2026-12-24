@@ -54,6 +54,12 @@ gradients, or PNG for a slide that should look the same in any viewer.
   --output output/hemoglobin.svg
 ```
 
+## Write a word in proteins
+
+![Colorful lowercase vosslab wordmark made from molecular letterforms](docs/screenshots/vosslab.webp)
+
+Build the [offline protein alphabet writer](docs/PROTEIN_ALPHABET.md) to spell a word in
+either case and export it as a transparent PNG.
 ## Pick a classroom question
 
 | Ask your students | Figure to show | What to point out |

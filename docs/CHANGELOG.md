@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-12-24
+
+### Additions and New Features
+
+- Document [other protein alphabets](OTHER_PROTEIN_ALPHABETS.md) with a `Wow` example.
+  Update the credits and compare ten earlier and revised capitals in the
+  [protein alphabet guide](PROTEIN_ALPHABET.md).
+
+- Add [devel/vosslab_logo.py](../devel/vosslab_logo.py) to reproduce the primary wordmark
+  from the existing alphabet render. Keep the standard Multicolor sample and optional logo
+  and font products distinct.
+
+- Finish the lowercase wordmarks, both protein TTFs, custom palette choices,
+  and local delivery bundles.
+
+- Expand the [protein alphabet](PROTEIN_ALPHABET.md) to uppercase and lowercase
+  molecular views with at least 5,000 protein atoms per glyph. Add reference
+  sheets, a colorful lowercase `vosslab` preview, and an offline writer that
+  exports transparent wordmarks of up to 60 letters and spaces.
+
+- Add a [protein alphabet](PROTEIN_ALPHABET.md) with 26 PDB entries, chain selections,
+  residue ranges and viewing angles.
+
+### Behavior or Interface Changes
+
+- Choose a contrasting preview background for One ink, including in forced colors mode. Let
+  long phrases scroll or fit to the preview width. Keep exported PNGs transparent.
+
+### Fixes and Maintenance
+
+- Regenerate [docs/screenshots/vosslab.webp](screenshots/vosslab.webp) with transparency so it
+  works on light and dark pages, and refresh the local protein wordmark delivery kits.
+
 ## 2026-12-23
 
 - Default WebP exports and comparison previews to quality 90. Preserve alpha and DPI.

@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Protein Type</title>
+	<style>
+		:root {
+			font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+			color: #242c24;
+			background: #f3efe4;
+			color-scheme: light;
+			accent-color: #346044;
+		}
+		* { box-sizing: border-box; }
+		body { margin: 0; }
+		main {
+			max-width: 67rem;
+			margin: 0 auto;
+			padding: clamp(1.2rem, 5vw, 3.7rem) clamp(.8rem, 4vw, 2.5rem);
+		}
+		h1 {
+			margin: 0 0 .65rem;
+			font-size: clamp(1.45rem, 3vw, 2rem);
+			font-weight: 800;
+			letter-spacing: -.035em;
+		}
+		.editor {
+			overflow: hidden;
+			border: 1px solid #ccc6b5;
+			border-radius: 1.4rem;
+			background: #fffefa;
+			box-shadow: 0 .8rem 2rem -.85rem #59493630;
+		}
+		.preview {
+			--light-paper: #fffbef;
+			--dark-paper: #101820;
+			--paper: var(--light-paper);
+			height: clamp(10rem, 31vw, 21rem);
+			padding: clamp(.6rem, 3vw, 2rem);
+			border-bottom: 1px solid #ded7c6;
+			background: var(--paper);
+		}
+		.preview.dark-paper {
+			--paper: var(--dark-paper);
+			color-scheme: dark;
+		}
+		#preview-scroll {
+			display: flex;
+			align-items: center;
+			height: 100%;
+			overflow-x: auto;
+			overflow-y: hidden;
+		}
+		#preview-scroll:focus-visible { outline-offset: -3px; }
+		.dark-paper #preview-scroll:focus-visible { outline-color: #89caff; }
+		canvas {
+			flex: none;
+			height: auto;
+			margin-inline: auto;
+		}
+		@media (forced-colors: active) {
+			/* Canvas pixels keep their ink colors, so keep their paper color too. */
+			canvas {
+				forced-color-adjust: none;
+				background: var(--paper);
+			}
+		}
+		#empty { margin: 0 auto; color: #515c4f; text-align: center; }
+		.dark-paper #empty { color: #e6e7df; }
+		.preview-options:not([hidden]) {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0 .65rem;
+			padding: .35rem clamp(.9rem, 2.6vw, 1.65rem) 0;
+			color: #515c4f;
+			font-size: .85rem;
+		}
+		#preview-hint { margin: 0; }
+		.fit-control {
+			display: flex;
+			min-height: 1.75rem;
+			margin-inline-start: auto;
+			align-items: center;
+			gap: .3rem;
+			cursor: pointer;
+		}
+		#fit-preview { margin: 0; }
+		.controls { padding: clamp(.9rem, 2.6vw, 1.65rem); }
+		.entry {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: .55rem;
+		}
+		.control-label {
+			display: block;
+			margin-bottom: .3rem;
+			padding: 0;
+			font-size: .9rem;
+			font-weight: 700;
+		}
+		#phrase, #download {
+			min-height: 2.75rem;
+			padding: .55rem .8rem;
+			border: 1px solid #7d8474;
+			border-radius: .65rem;
+			font: inherit;
+		}
+		#phrase {
+			min-width: 0;
+			color: inherit;
+			background: white;
+		}
+		#phrase[aria-invalid="true"] { border-color: #98382f; }
+		#download {
+			border-color: #657b34;
+			color: #252d1c;
+			background: #def099;
+			font-weight: 750;
+			cursor: pointer;
+		}
+		#download:hover:not(:disabled) { background: #cde677; }
+		#download:disabled { opacity: .6; cursor: default; }
+		:focus-visible { outline: 3px solid #155d96; outline-offset: 2px; }
+		#status, footer { color: #515c4f; font-size: .85rem; line-height: 1.4; }
+		#status { min-height: 1.4em; margin: .38rem 0 .85rem; }
+		.controls:has(#phrase[aria-invalid="true"]) #status { color: #98382f; }
+		.settings { display: flex; flex-wrap: wrap; gap: .65rem 1.4rem; align-items: start; }
+		fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+		.case-options {
+			display: flex;
+			flex-wrap: wrap;
+			padding: .15rem;
+			border: 1px solid #d6d3c8;
+			border-radius: .65rem;
+			background: #f1eee5;
+		}
+		.case-options input { position: absolute; clip-path: inset(50%); }
+		.case-options span {
+			display: block;
+			padding: .48rem .65rem;
+			border-radius: .42rem;
+			font-size: .9rem;
+			font-weight: 650;
+			cursor: pointer;
+		}
+		.case-options input:checked + span {
+			color: white;
+			background: #346044;
+		}
+		.case-options input:focus-visible + span {
+			outline: 3px solid #155d96;
+			outline-offset: 2px;
+		}
+		.spacing-control { display: flex; min-height: 2.4rem; gap: .4rem; align-items: center; }
+		#spacing { width: min(8rem, 40vw); min-height: 1.5rem; margin: 0; cursor: pointer; }
+		#spacing-value {
+			min-width: 4ch;
+			color: #515c4f;
+			font-size: .85rem;
+			font-variant-numeric: tabular-nums;
+			text-align: right;
+		}
+		#palette, #ink-color {
+			min-height: 2.4rem;
+			border: 1px solid #7d8474;
+			border-radius: .65rem;
+			color: inherit;
+			background: white;
+			font: inherit;
+		}
+		#palette { padding: .35rem .55rem; }
+		#ink-color { width: 3rem; padding: .2rem; }
+		.proteins {
+			padding: 0 clamp(.9rem, 2.6vw, 1.65rem);
+			border-top: 1px solid #ded7c6;
+		}
+		.proteins summary {
+			padding: .7rem 0;
+			color: #346044;
+			font-weight: 750;
+			cursor: pointer;
+		}
+		.proteins[open] { padding-bottom: 1rem; }
+		.protein-note { margin: 0 0 .65rem; }
+		.protein-note, .protein-meta { color: #515c4f; font-size: .85rem; line-height: 1.35; }
+		.protein-list {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+			gap: .4rem;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		.protein-list li {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: start;
+			gap: .6rem;
+			padding: .48rem .6rem;
+			border: 1px solid #ded7c6;
+			border-radius: .65rem;
+			background: #faf8ef;
+		}
+		.protein-glyph {
+			display: grid;
+			width: 1.9rem;
+			height: 1.9rem;
+			place-items: center;
+			border-radius: .4rem;
+			color: #346044;
+			background: #edf0e0;
+			font-size: 1.2rem;
+			font-weight: 800;
+		}
+		.protein-name { margin-inline-end: .4rem; font-weight: 650; overflow-wrap: anywhere; }
+		.protein-list a { color: #205479; font-size: .85rem; text-underline-offset: .17em; }
+		.protein-meta { display: block; }
+		footer { margin-top: .85rem; }
+		footer a { color: #346044; text-underline-offset: .15em; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Protein Type</h1>
+		<section class="editor" aria-label="Wordmark editor">
+			<div class="preview" id="preview">
+				<div id="preview-scroll" role="region" aria-label="Wordmark preview">
+					<p id="empty">Type a word to see it here.</p>
+					<canvas id="artwork" role="img" hidden></canvas>
+				</div>
+			</div>
+			<div class="preview-options" id="preview-options" hidden>
+				<p id="preview-hint">Scroll sideways to read the preview.</p>
+				<label class="fit-control"><input id="fit-preview" type="checkbox"> Fit to width</label>
+			</div>
+			<div class="controls">
+				<label class="control-label" for="phrase">Your text</label>
+				<div class="entry">
+					<input id="phrase" type="text" maxlength="60" spellcheck="false" autocapitalize="off"
+						aria-describedby="status" disabled>
+					<button id="download" type="button" disabled>Download PNG</button>
+				</div>
+				<p id="status" role="status">Letters and spaces, up to 60 characters.</p>
+				<div class="settings">
+					<fieldset id="letter-case" disabled>
+						<legend class="control-label">Case</legend>
+						<div class="case-options">
+							<label><input type="radio" name="case" value="typed" checked><span>As typed</span></label>
+							<label><input type="radio" name="case" value="lower"><span>lowercase</span></label>
+							<label><input type="radio" name="case" value="upper"><span>UPPERCASE</span></label>
+						</div>
+					</fieldset>
+					<div>
+						<label class="control-label" for="spacing">Spacing</label>
+						<div class="spacing-control">
+							<input id="spacing" type="range" min="0" max="200" step="10" value="100" disabled>
+							<span id="spacing-value" aria-hidden="true">100%</span>
+						</div>
+					</div>
+					<div>
+						<label class="control-label" for="palette">Palette</label>
+						<select id="palette" disabled>
+							<option value="multicolor" selected>Multicolor</option>
+							<option value="ocean">Ocean and coral</option>
+							<option value="ink">One ink</option>
+						</select>
+					</div>
+					<div id="ink-color-control" hidden>
+						<label class="control-label" for="ink-color">Ink color</label>
+						<input id="ink-color" type="color" value="#14263a" disabled>
+					</div>
+				</div>
+				<noscript>Enable JavaScript to use the word writer.</noscript>
+			</div>
+			<details class="proteins">
+				<summary>Which proteins?</summary>
+				<p class="protein-note" id="protein-scope"></p>
+				<p class="protein-note" id="protein-empty">Type letters to see their structures.</p>
+				<ul class="protein-list" id="protein-list" role="list"></ul>
+			</details>
+		</section>
+		<footer>Molecular illustrations by Neil R. Voss. <a rel="license"
+			href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
+	</main>
+	<script type="application/json" id="alphabet"><!-- alphabet data --></script>
+	<script>
+		"use strict";
+
+		const { sample, layout, metrics, assets, proteins } = JSON.parse(
+			document.getElementById("alphabet").textContent
+		);
+		const phrase = document.getElementById("phrase");
+		const letterCase = document.getElementById("letter-case");
+		const spacing = document.getElementById("spacing");
+		const spacingValue = document.getElementById("spacing-value");
+		const palette = document.getElementById("palette");
+		const inkColor = document.getElementById("ink-color");
+		const inkColorControl = document.getElementById("ink-color-control");
+		const download = document.getElementById("download");
+		const status = document.getElementById("status");
+		const preview = document.getElementById("preview");
+		const previewScroll = document.getElementById("preview-scroll");
+		const previewOptions = document.getElementById("preview-options");
+		const previewHint = document.getElementById("preview-hint");
+		const fitPreview = document.getElementById("fit-preview");
+		const canvas = document.getElementById("artwork");
+		const empty = document.getElementById("empty");
+		const proteinList = document.getElementById("protein-list");
+		const proteinEmpty = document.getElementById("protein-empty");
+		const context = canvas.getContext("2d");
+		const paper = getComputedStyle(preview);
+		const lightPaper = luminance(paper.getPropertyValue("--light-paper").trim());
+		const darkPaper = luminance(paper.getPropertyValue("--dark-paper").trim());
+		const readableCapHeight = 48;
+		const images = {};
+		const oceanAndCoral = [
+			[67, 142, 230], [42, 163, 218], [39, 180, 176], [39, 180, 176],
+			[246, 115, 101], [250, 136, 107], [252, 157, 118],
+		];
+		const hint = status.textContent;
+		const atomCount = new Intl.NumberFormat("en");
+		let renderedText = "";
+		let listedGlyphs = "";
+		let readableWidth = 0;
+
+		function luminance(color) {
+			const [red, green, blue] = [1, 3, 5].map((index) => {
+				const channel = parseInt(color.slice(index, index + 2), 16) / 255;
+				return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+			});
+			return .2126 * red + .7152 * green + .0722 * blue;
+		}
+
+		function contrast(first, second) {
+			return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+		}
+
+		function sizePreview() {
+			const availableWidth = previewScroll.clientWidth;
+			const showOptions = !canvas.hidden && readableWidth > availableWidth;
+			const scroll = showOptions && !fitPreview.checked;
+			previewOptions.hidden = !showOptions;
+			previewHint.hidden = !scroll;
+			previewScroll.tabIndex = scroll ? 0 : -1;
+			if (scroll) previewScroll.setAttribute("aria-describedby", "preview-hint");
+			else previewScroll.removeAttribute("aria-describedby");
+			if (!canvas.hidden) {
+				const widthAtFullHeight = previewScroll.clientHeight * canvas.width / canvas.height;
+				const fittedWidth = Math.min(availableWidth, widthAtFullHeight);
+				canvas.style.width = `${scroll ? readableWidth : fittedWidth}px`;
+			}
+		}
+
+		function tintLetters(placed, scale) {
+			const { width, height } = canvas;
+			const pixels = context.getImageData(0, 0, width, height);
+			const data = pixels.data;
+			const step = (oceanAndCoral.length - 1) / Math.max(1, placed.length - 1);
+			let left = 0;
+			for (let index = 0; index < placed.length; index++) {
+				const [, x, , glyphWidth] = placed[index];
+				const next = placed[index + 1];
+				// Split the canvas between letters, including the space around their edges.
+				const right = next ? Math.round(scale * (x + glyphWidth + next[1]) / 2) : width;
+				const [red, green, blue] = oceanAndCoral[Math.round(index * step)];
+				for (let row = 0; row < height; row++) {
+					const end = (row * width + right) * 4;
+					for (let pixel = (row * width + left) * 4; pixel < end; pixel += 4) {
+						if (data[pixel + 3] === 0) continue;
+						const shade = Math.max(data[pixel], data[pixel + 1], data[pixel + 2]) / 255;
+						data[pixel] = red * shade;
+						data[pixel + 1] = green * shade;
+						data[pixel + 2] = blue * shade;
+					}
+				}
+				left = right;
+			}
+			context.putImageData(pixels, 0, 0);
+		}
+
+		function paint(text, tracking) {
+			const { padding, space, baseline, height } = layout;
+			const placed = [];
+			let x = padding;
+			for (const glyph of text) {
+				if (glyph === " ") {
+					x += space;
+					continue;
+				}
+				const [width, glyphHeight, top] = metrics[glyph];
+				placed.push([images[glyph], x, baseline + top, width, glyphHeight]);
+				x += width + tracking;
+			}
+			const width = x - tracking + padding;
+			readableWidth = Math.ceil(width * readableCapHeight / metrics.H[1]);
+			// Scale both axes equally to keep long phrases within a modest canvas size.
+			canvas.width = Math.min(width, 8192);
+			const scale = canvas.width / width;
+			canvas.height = Math.ceil(height * scale);
+			context.scale(scale, scale);
+			context.imageSmoothingQuality = "high";
+			for (const item of placed) context.drawImage(...item);
+			if (palette.value === "ocean") tintLetters(placed, scale);
+			if (palette.value === "ink") {
+				context.resetTransform();
+				context.globalCompositeOperation = "source-in";
+				context.fillStyle = inkColor.value;
+				context.fillRect(0, 0, canvas.width, canvas.height);
+			}
+			canvas.setAttribute("aria-label", `Protein letters spelling ${text}`);
+		}
+
+		function proteinEntry(glyph) {
+			const { pdb, name, atoms, selection, chainCount } = proteins[glyph];
+			const entry = document.createElement("li");
+			const letter = document.createElement("span");
+			letter.className = "protein-glyph";
+			letter.textContent = glyph;
+			letter.setAttribute("role", "img");
+			const letterCase = glyph === glyph.toUpperCase() ? "uppercase" : "lowercase";
+			letter.setAttribute("aria-label", `${letterCase} ${glyph}`);
+			const content = document.createElement("div");
+			const title = document.createElement("span");
+			title.className = "protein-name";
+			title.textContent = name;
+			const link = document.createElement("a");
+			link.href = `https://www.rcsb.org/structure/${pdb}`;
+			link.textContent = pdb;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+			link.setAttribute("aria-label", `${pdb}, ${name} in the PDB (opens in a new tab)`);
+			const meta = document.createElement("span");
+			meta.className = "protein-meta";
+			const units = chainCount === 1 ? "chain" : "chains";
+			meta.textContent = `${atomCount.format(atoms)} atoms \u00b7 ${chainCount} ${units} (${selection})`;
+			content.append(title, link, meta);
+			entry.append(letter, content);
+			return entry;
+		}
+
+		function showProteins(text) {
+			const glyphs = [...new Set(text.replaceAll(" ", ""))];
+			const letters = glyphs.join("");
+			if (letters === listedGlyphs) return;
+			listedGlyphs = letters;
+			proteinList.replaceChildren(...glyphs.map(proteinEntry));
+			proteinEmpty.hidden = glyphs.length > 0;
+		}
+
+		function update() {
+			let text = phrase.value.trim();
+			const mode = letterCase.querySelector(":checked").value;
+			if (mode === "lower") text = text.toLowerCase();
+			if (mode === "upper") text = text.toUpperCase();
+
+			const percent = `${spacing.value}%`;
+			spacingValue.textContent = percent;
+			spacing.setAttribute("aria-valuetext", percent);
+			inkColorControl.hidden = palette.value !== "ink";
+			const ink = luminance(inkColor.value);
+			preview.classList.toggle("dark-paper", palette.value === "ink"
+				&& contrast(ink, darkPaper) > contrast(ink, lightPaper));
+
+			const valid = /^[A-Za-z ]*$/.test(phrase.value);
+			const hasPreview = valid && text.length > 0;
+			phrase.setAttribute("aria-invalid", String(!valid));
+			if (hasPreview) {
+				const tracking = Math.round(layout.tracking * Number(spacing.value) / 100);
+				paint(text, tracking);
+			}
+			renderedText = hasPreview ? text : "";
+			showProteins(renderedText);
+			canvas.hidden = !hasPreview;
+			empty.hidden = hasPreview;
+			download.disabled = !hasPreview;
+			sizePreview();
+
+			const message = valid ? hint : "Use letters A to Z and spaces.";
+			if (status.textContent !== message) status.textContent = message;
+		}
+
+		download.addEventListener("click", () => {
+			const filename = `protein-${renderedText.replace(/ +/g, "-")}.png`;
+			canvas.toBlob((blob) => {
+				if (!blob) {
+					status.textContent = "The PNG could not be saved.";
+					return;
+				}
+				const link = document.createElement("a");
+				link.href = URL.createObjectURL(blob);
+				link.download = filename;
+				document.body.append(link);
+				link.click();
+				link.remove();
+				setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+			}, "image/png");
+		});
+
+		async function start() {
+			status.textContent = "Loading protein letters...";
+			await Promise.all(Object.entries(assets).map(async ([glyph, encoded]) => {
+				const image = new Image();
+				image.src = `data:image/webp;base64,${encoded}`;
+				await image.decode();
+				images[glyph] = image;
+			}));
+			phrase.value = sample;
+			const allChains = Object.values(proteins).every(({ selection }) => selection === "all");
+			const scope = allChains ? "All modeled protein chains" : "All modeled or selected protein chains";
+			document.getElementById("protein-scope").textContent =
+				`${scope} from PDB biological assembly 1. Scale and orientation vary by letter.`;
+			phrase.disabled = false;
+			letterCase.disabled = false;
+			spacing.disabled = false;
+			palette.disabled = false;
+			inkColor.disabled = false;
+			phrase.addEventListener("input", update);
+			letterCase.addEventListener("change", update);
+			spacing.addEventListener("input", update);
+			palette.addEventListener("change", update);
+			inkColor.addEventListener("input", update);
+			fitPreview.addEventListener("change", sizePreview);
+			new ResizeObserver(sizePreview).observe(previewScroll);
+			update();
+		}
+		start().catch(() => {
+			status.textContent = "The protein letters could not be loaded.";
+		});
+	</script>
+</body>
+</html>

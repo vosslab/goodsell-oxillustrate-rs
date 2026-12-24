@@ -8,6 +8,20 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-24: I want the protein alphabet for fun writing words, such as a vosslab logo.
+
+- 2026-12-24: I want the repository to document other protein alphabets.
+
+- 2026-12-24: Prefer large protein structures, especially multimeric assemblies, and
+  use at least 5,000 atoms per letter. Use Atkinson Hyperlegible Next as the shape
+  reference so letters are easier to distinguish.
+
+- 2026-12-24: I want a protein structure for every letter from A to Z. Be creative
+  with shapes, including assemblies such as viruses.
+
+- 2026-12-24: I find that some letters seem artificially designed to look like the letter,
+  which takes away from the appeal.
+
 - 2026-12-23: Base checks on product needs. Avoid arbitrary thresholds, exhaustive matrices,
   exact comparisons and version gates unless compatibility or correctness depends on them.
 
