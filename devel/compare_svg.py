@@ -61,7 +61,7 @@ def check_svg(path: pathlib.Path) -> None:
 	"""Validate generated vector elements, unique IDs and local paint references."""
 	ids = set()
 	refs = set()
-	for _, node in xml.etree.ElementTree.iterparse(path):
+	for _, node in xml.etree.ElementTree.iterparse(path):  # nosec B314: local SVG just emitted by protein_svg.
 		tag = node.tag.split('}')[-1]
 		if tag not in ('svg', 'desc', 'defs', 'radialGradient', 'stop', 'g', 'rect', 'circle', 'path'):
 			raise ValueError(f'Unexpected SVG element {tag} in {path}')

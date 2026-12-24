@@ -9,6 +9,7 @@ pub(crate) fn opacity_map<'a>(
     buffer: &'a FrameBuffer,
 ) -> Result<impl Fn(usize, usize) -> f64 + 'a, crate::Error> {
     let width = buffer.width as usize;
+    let small = small_scale(scene.pixels_per_angstrom);
     let mut mask = Vec::new();
     if scene.outlines.adaptive {
         mask.try_reserve_exact(buffer.depth.len())
@@ -42,7 +43,7 @@ pub(crate) fn opacity_map<'a>(
         if mask.is_empty() {
             opacity(scene, buffer, row, col)
         } else {
-            smooth(&mask, width, row, col)
+            smooth(&mask, width, row, col, small)
         }
     })
 }
@@ -63,7 +64,7 @@ fn stamp(mask: &mut [u8], width: usize, [y, x]: [f64; 2], radius: f64, strength:
 }
 
 /// Smooth the staircase from integer sphere samples, retaining a black core.
-fn smooth(mask: &[u8], width: usize, row: usize, col: usize) -> f64 {
+fn smooth(mask: &[u8], width: usize, row: usize, col: usize, small: f64) -> f64 {
     let left = col.saturating_sub(1);
     let right = (col + 1).min(width - 1);
     let line = |r: usize| {
@@ -74,7 +75,15 @@ fn smooth(mask: &[u8], width: usize, row: usize, col: usize) -> f64 {
     };
     let sum =
         line(row.saturating_sub(1)) + 2 * line(row) + line((row + 1).min(mask.len() / width - 1));
-    ((f64::from(sum) / (16.0 * 255.0) - 0.16) / 0.62).clamp(0.0, 1.0)
+    // A two-pixel line averages 0.75 at its core after smoothing. Lower
+    // the saturation threshold at small scales and trim the faint fringe.
+    let average = f64::from(sum) / (16.0 * 255.0);
+    ((average - (0.16 + 0.06 * small)) / (0.62 - 0.10 * small)).clamp(0.0, 1.0)
+}
+
+/// Blend toward thinner strokes from three down to one pixel per Angstrom.
+fn small_scale(scale: f64) -> f64 {
+    ((3.0 - scale) / 2.0).clamp(0.0, 1.0)
 }
 
 fn stroke(scene: &Scene, buffer: &FrameBuffer, i: usize, j: usize) -> Option<(f64, f64)> {
@@ -86,7 +95,8 @@ fn stroke(scene: &Scene, buffer: &FrameBuffer, i: usize, j: usize) -> Option<(f6
     // Stroke radii in pixels. Sublinear growth keeps close-ups legible, while
     // the minimum protects the silhouette when atoms span only a few samples.
     let scale = scene.pixels_per_angstrom;
-    let radius = (0.52 * scale.sqrt()).clamp(1.25, 3.0);
+    let small = small_scale(scale);
+    let radius = (0.52 * scale.sqrt()).clamp(1.25 - 0.25 * small, 3.0);
     let (Some(a), Some(b)) = (a, b) else {
         return (settings.contour_enabled || settings.subunit_enabled).then_some((radius, 1.0));
     };
@@ -94,7 +104,7 @@ fn stroke(scene: &Scene, buffer: &FrameBuffer, i: usize, j: usize) -> Option<(f6
     if settings.subunit_enabled
         && (a.chain_id, a.assembly_instance) != (b.chain_id, b.assembly_instance)
     {
-        return Some((radius * 0.85, 1.0));
+        return Some((radius * (0.85 - 0.10 * small), 1.0));
     }
     if settings.residue_enabled
         && let (Some(p), Some(q)) = (a.residue_number, b.residue_number)
@@ -475,6 +485,30 @@ mod tests {
             let line = (0..9).map(|c| alpha(4, c)).collect::<Vec<_>>();
             assert!(line.iter().any(|&a| a > 0.0 && a < 1.0));
             widths.push(line.iter().sum::<f64>());
+        }
+        assert!(widths[0] < widths[1] && widths[1] < widths[2]);
+        assert_eq!(widths[2], widths[3]);
+    }
+
+    #[test]
+    fn narrow_subunits_keep_a_colored_center_when_zoomed_out() {
+        let (mut scene, mut buffer) = fixture();
+        scene.outlines.adaptive = true;
+        scene.outlines.subunit_enabled = true;
+        scene.spheres[1].chain_id = 1;
+        for row in buffer.atom_index.chunks_mut(9) {
+            row[3..6].fill(Some(1));
+        }
+        let mut widths = Vec::new();
+        for scale in [1.0, 2.0, 3.0, 4.0] {
+            scene.pixels_per_angstrom = scale;
+            let alpha = opacity_map(&scene, &buffer).unwrap();
+            assert!(alpha(4, 3) > 0.6);
+            if scale == 1.0 {
+                // The two antialiased fringes should leave most of the fill visible.
+                assert!(alpha(4, 4) < 1.0 / 3.0);
+            }
+            widths.push((0..9).map(|c| alpha(4, c)).sum::<f64>());
         }
         assert!(widths[0] < widths[1] && widths[1] < widths[2]);
         assert_eq!(widths[2], widths[3]);

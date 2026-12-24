@@ -27,8 +27,8 @@ rows. At 800 pixels, lysozyme gets 15.48 pixels per Angstrom and the subunit get
 
 ![At 320 pixels the raster groups the ribosomal proteins into broad gold shapes while SVG shows finer edges](screenshots/raster_svg_320.webp)
 
-Look at the gold regions in the bottom row. Raster outlines merge into dark patches around
-small features. The SVG separates more individual atoms. In lysozyme, both versions keep
+Look at the gold regions in the bottom row. Thin raster borders separate protein from RNA
+while keeping the gold areas visible. The SVG separates more individual atoms. In lysozyme, both versions keep
 the outer shape clear.
 
 ### 800 pixels per side
@@ -61,12 +61,11 @@ File sizes below use decimal MB and refer to the original outputs before preview
 | 2LYZ | 320 | 8.15% | 7.26% | 0.04 MB | 0.20 MB |
 | 2LYZ | 800 | 8.12% | 6.18% | 0.24 MB | 0.18 MB |
 | 2LYZ | 1600 | 6.52% | 4.80% | 0.80 MB | 0.17 MB |
-| 1JJ2 | 320 | 21.93% | 13.39% | 0.06 MB | 10.40 MB |
+| 1JJ2 | 320 | 10.31% | 13.39% | 0.05 MB | 10.40 MB |
 | 1JJ2 | 800 | 8.71% | 5.58% | 0.38 MB | 6.39 MB |
 | 1JJ2 | 1600 | 8.24% | 5.14% | 1.44 MB | 5.51 MB |
 
-The largest change came from giving the ribosome more room. Moving from 320 to 800 pixels
-cut its raster dark area from 21.93% to 8.71%. Lysozyme changed by only 0.03 percentage
+Moving from 320 to 800 pixels reduced the ribosome's raster dark area from 10.31% to 8.71%. Lysozyme changed by only 0.03 percentage
 points. The ribosome SVG is largest at 320 pixels because the one-unit safety margin
 for removing hidden geometry occupies more of each small atom.
 

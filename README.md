@@ -1,30 +1,38 @@
 # goodsell-oxillustrate-rs
 
-This Rust command-line tool turns molecular coordinates into Goodsell-style figures for slides, posters, and lab reports. Adaptive black outlines help distinguish chains in small proteins and large assemblies.
+Biology instructors can turn a Protein Data Bank entry into a colorful, space-filling illustration for a lecture slide, lab handout, or exam. Goodsell-style outlines help students follow individual chains through a crowded molecule.
 
-## From lysozyme to the ribosome
-
-The main renderer produces transparent PNG and lossless WebP images. An experimental
-Rust example exports editable SVG circles, gradients and paths.
+## How big is a ribosomal subunit?
 
 <!-- screenshots:begin (managed by screenshot-docs) -->
 ![Gold lysozyme beside the much larger 50S ribosomal subunit with blue RNA and gold proteins](docs/screenshots/molecules_same_scale.webp)
 
-Lysozyme (2LYZ, left) and the 50S ribosomal subunit (1JJ2, right) share one physical scale.
-[Compare raster and SVG at three canvas sizes](docs/COMPARISON.md) or
-[open the editable lysozyme SVG](docs/screenshots/2lyz_ambient.svg).
+Ask students to predict how large a single enzyme will look next to a ribosomal subunit.
+Then show this image. Lysozyme (2LYZ, left) and the 50S subunit (1JJ2, right) share the
+same scale. Gold marks protein and blue marks RNA.
+
+[Save the same-scale image](docs/screenshots/molecules_same_scale.webp) for a slide.
+Keep the two molecules together when resizing so the comparison holds.
+
+## Where is the heme?
 
 ![Hemoglobin with pink and peach protein chains and red heme groups](docs/screenshots/hemoglobin.webp)
 <!-- screenshots:end -->
 
-The quick start reproduces this view of human hemoglobin (2HHB). The pink and peach chain
-pairs surround four red heme groups. The [molecular gallery](docs/GALLERY.md) includes
-eight reusable scenes, from a small enzyme to a complete virus.
+Show [human hemoglobin](docs/screenshots/hemoglobin.webp) without a legend. Ask students
+to trace the boundaries between the four protein chains and point out the smaller groups
+tucked into them. On the next slide, reveal the key. Pink and peach distinguish the two
+pairs of chains, and red marks heme.
+
+**Teaching today?** The [molecular gallery](docs/GALLERY.md) has eight ready-to-use
+illustrations with transparent backgrounds. Each comes with the settings and command
+to make your own version. See [credits and reuse](#credits-and-reuse) for attribution.
 
 ## Quick start
 
-Build from the repository root with Rust 1.99.1 or newer and Cargo. The first build fetches
-dependencies and the example downloads 2HHB. See [installation](docs/INSTALL.md) for setup.
+To make the hemoglobin figure above, open a terminal in the repository folder. You'll
+need [Rust 1.99.1 or newer with Cargo](docs/INSTALL.md) and internet access to download
+the build dependencies and structure. The first command builds the tool once.
 
 ```bash
 cargo build --release --locked
@@ -33,62 +41,87 @@ mkdir -p output
   --output output/hemoglobin.png
 ```
 
-Open `output/hemoglobin.png`. The transparent figure measures 844 x 730 pixels after trimming.
-Rendering requires no Python, GPU or molecular viewer.
+Drag `output/hemoglobin.png` onto a slide. The transparent image measures 844 x 730 pixels.
+The PDB ID `2hhb` selects the structure. The [scene file](examples/hemoglobin.json)
+sets the viewing angle and colors. Rendering requires no Python, GPU or molecular viewer.
 
-## Use your own protein
+## Pick a classroom question
 
-Fetch a PDB entry by ID or supply a local file. These examples show both input routes.
+| Ask your students | Figure to show | What to point out |
+| --- | --- | --- |
+| Where could an ion pass through? | [Potassium channel](docs/GALLERY.md#potassium-channel) | Four subunits surround a central pore. |
+| Which parts of an antibody repeat? | [Antibody](docs/GALLERY.md#antibody) | Follow the coral heavy chains and gold light chains into both arms. |
+| How does DNA fit around proteins? | [Nucleosome](docs/GALLERY.md#nucleosome) | Trace the gold DNA around the blue histone core. |
+| How can a few proteins build a shell? | [Rhinovirus](docs/GALLERY.md#rhinovirus) | Find a pattern of colored patches that repeats across the capsid. |
+
+## Show DNA from two angles
+
+Show the [first view](docs/screenshots/gallery_nucleosome.webp) of a nucleosome.
+Ask students to sketch where the gold DNA will appear if they turn the molecule
+on its side. Then reveal the [side view](docs/screenshots/nucleosome_side.webp).
+Can they trace the path of the DNA around the blue histone core in both views?
+
+Both images use PDB entry 1AOI. The [first scene](examples/gallery/nucleosome.json)
+and [side scene](examples/nucleosome_side.json) differ only in the viewing angle.
+These commands give you two transparent PNGs for consecutive slides.
 
 ```bash
-./target/release/illustrate --pdb 1lmb --output output/my_protein.webp
-./target/release/illustrate examples/sample.cif --output output/sample.png
+./target/release/illustrate --pdb 1aoi --scene examples/gallery/nucleosome.json \
+  --output output/nucleosome.png
+./target/release/illustrate --pdb 1aoi --scene examples/nucleosome_side.json \
+  --output output/nucleosome_side.png
 ```
 
-Replace the [four-atom test file](examples/README.md) with your own PDB, mmCIF or PDBML XML
-file. Gzip input also works. By default the renderer fits the first model's deposited
-coordinates into an 800 x 800 canvas, colors chains and trims empty space to three pixels
-of padding. It hides water and hydrogen and retains other bound molecules.
+## Bring your own protein
 
-## Make the figure yours
+Start with a PDB ID. This example shows [lambda repressor bound to DNA](docs/USAGE.md#more-molecular-examples).
+Replace `1lmb` with your entry and give the output a new name.
 
-- **Background.** PNG and WebP preserve transparency. Use `--background white`,
-  `--background black` or `--background transparent` to override the scene color.
-- **Print size.** Set canvas dimensions with `--width 1600 --height 1200`. At the default
-  300 dpi, 2400 **output** pixels span 8 inches. Check the cropped size the CLI reports.
-- **Assembly.** Use `--assembly 1` when the file defines that biological assembly.
-  Deposited coordinates alone may show only part of a complex.
-- **Colors and view.** An optional [JSON scene](examples/hemoglobin.json) can color chains,
-  highlight a ligand and rotate the view.
-- **Vector editing.** Use the [SVG example](docs/USAGE.md#experimental-svg-output)
-  with local coordinates and a scene file. Its projected circles approximate the raster
-  renderer's shading and overlap.
+```bash
+./target/release/illustrate --pdb 1lmb --output output/lambda_dna.webp
+```
 
-For a larger print image of lambda repressor bound to DNA, run the following command.
+Without a scene file, the tool colors the chains and fits the structure into an 800 x 800
+canvas. It trims empty space, hides water and hydrogen, and keeps other bound molecules.
+You can also [render local files](docs/USAGE.md#quick-start) in PDB, mmCIF or PDBML XML
+format, including gzip files.
+
+**Check the assembly before asking students to count subunits.** The default view uses
+the first model's deposited coordinates. These may show only part of a complex.
+Use `--assembly 1` when the entry defines that assembly and it matches your lesson.
+
+## Prepare slides and handouts
+
+- **Slides.** PNG and lossless WebP preserve transparency. Add `--background white` for
+  a white page or `--background black` for a dark slide.
+- **Print.** Increase the canvas size and check the final cropped dimensions. At 300 dpi,
+  2400 output pixels span 8 inches. The tool reports the final size in inches.
+- **Scale comparisons.** Automatic fitting enlarges small proteins. See the
+  [same-scale comparison](docs/COMPARISON.md) before placing two structures side by side.
+- **Editable diagrams.** [Open the lysozyme SVG](docs/screenshots/2lyz_ambient.svg) or
+  [export your own](docs/USAGE.md#experimental-svg-output). The experimental SVG example
+  uses editable circles and gradients. Overlaps and shadows can differ from PNG.
 
 ```bash
 ./target/release/illustrate --pdb 1lmb --width 2400 --height 1800 --dpi 300 \
-  --output output/protein_print.png
+  --output output/lambda_dna.png
 ```
 
-## Documentation and methods
+For more control, see [colors, angles and assemblies](docs/USAGE.md#scene-settings)
+and [raster versus SVG at three sizes](docs/COMPARISON.md). The tool produces static
+space-filling illustrations. For implementation details, see the
+[rendering method](docs/REFERENCE_SPEC.md) and [project layout](docs/FILE_STRUCTURE.md).
 
-- [Install](docs/INSTALL.md) covers requirements and tested platforms.
-- [Usage](docs/USAGE.md) explains models, assemblies, scenes and command options.
-- [Raster and SVG comparison](docs/COMPARISON.md) shows how borders and shadows change with scale.
-- [Gallery](docs/GALLERY.md) provides scene files and commands for eight illustrations.
-- [Rendering method](docs/REFERENCE_SPEC.md) describes the reference comparisons.
-- [Project layout](docs/FILE_STRUCTURE.md) maps the source and further documentation.
+## Credits and reuse
 
-The tool makes static space-filling illustrations. Ribbons, molecular surface meshes,
-animations and interactive views are outside its scope.
+The repository's illustrations and documentation use [CC BY 4.0](LICENSE.CC-BY-4.0).
+When reusing a figure, credit the source, link the license and note any changes.
+Keep the PDB ID in the caption so students can find the structure. For example,
 
-## Citation and license
+> Human hemoglobin (PDB 2HHB). Illustration by [Neil R. Voss](docs/AUTHORS.md),
+> [goodsell-oxillustrate-rs](README.md), [CC BY 4.0](LICENSE.CC-BY-4.0).
 
 The rendering method follows Goodsell DS, Autin L, Olson AJ (2019),
 [*Illustrate: Software for Biomolecular Illustration*](https://doi.org/10.1016/j.str.2019.08.011).
 This Rust implementation used the legacy code for comparison. The repository no longer
-includes that code.
-
-Source code uses [AGPL-3.0-only](LICENSE.AGPL-3.0). Documentation and other non-code
-materials use [CC BY 4.0](LICENSE.CC-BY-4.0).
+includes that code. Source code uses [AGPL-3.0-only](LICENSE.AGPL-3.0).

@@ -4,6 +4,12 @@
 
 ### Additions and New Features
 
+- Thin adaptive raster borders on small projections and refresh the 320-pixel comparisons.
+  Make the comparison scripts executable and document the local SVG source for XML validation.
+
+- Lead the README with classroom questions and ready-to-use figures. Add a second
+  [nucleosome view](screenshots/nucleosome_side.webp) for a prediction activity.
+
 - Refresh the README and add a [raster and SVG comparison](COMPARISON.md) with a common-scale
   view of 2LYZ and 1JJ2, three canvas sizes and a script to regenerate the previews.
 

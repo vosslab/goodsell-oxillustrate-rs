@@ -181,7 +181,7 @@ The bundled GroEL/GroES scene specifies reference outlines. Override it with thi
   --width 800 --height 800 --adaptive-outlines --output output/groel.png
 ```
 
-The silhouette grows from about 2.5 to 6 pixels wide as you zoom in. Subunit boundaries
+The silhouette grows from about 2 to 6 pixels wide as you zoom in. Subunit boundaries
 stay prominent while depth lines fade as atoms get smaller. Scale follows pixels per
 Angstrom, so changing DPI alone leaves the strokes unchanged. Adaptive mode uses the three
 pass switches, depth range and residue difference. The kernel and count thresholds apply
@@ -207,8 +207,8 @@ shows the [1JJ2 large ribosomal subunit](https://www.rcsb.org/structure/1JJ2). B
 different molecular scales, with 1,001 and 90,418 polymer atoms respectively.
 
 **Left to right** are reference raster, adaptive raster (the default) and flat SVG. At 320 pixels
-the reference kernel obscures much of the ribosome. Adaptive outlines separate RNA from protein but
-still leave some heavy black spots. The SVG keeps finer detail with flatter shading.
+the reference kernel obscures much of the ribosome. Adaptive outlines keep narrow strips of protein
+visible between the RNA regions. The SVG keeps finer detail with flatter shading.
 
 ![2LYZ and 1JJ2 across three rendering modes](screenshots/2lyz_1jj2_320.webp)
 
@@ -218,7 +218,7 @@ still leave some heavy black spots. The SVG keeps finer detail with flatter shad
 | --- | --- | ---: | ---: | ---: |
 | 320 px | 2LYZ | 13.8% | 8.2% | 9.2% |
 | 800 px | 2LYZ | 4.7% | 8.1% | 7.0% |
-| 320 px | 1JJ2 | 66.8% | 21.9% | 11.3% |
+| 320 px | 1JJ2 | 66.8% | 10.3% | 11.3% |
 | 800 px | 1JJ2 | 23.4% | 8.7% | 9.2% |
 
 Percentages measure near-black coverage. Pixels with all RGB channels below 32 out of 255
@@ -335,7 +335,7 @@ Near-black area as a percentage of the molecule, using the same alpha weighting 
 | 2LYZ | 320 | 8.15 | 9.24 | 9.51 | 6.90 | 7.26 |
 | 2LYZ | 800 | 8.12 | 7.05 | 7.15 | 6.08 | 6.18 |
 | 2LYZ | 1600 | 6.52 | 5.43 | 5.48 | 4.75 | 4.80 |
-| 1JJ2 | 320 | 21.93 | 11.28 | 11.70 | 12.97 | 13.39 |
+| 1JJ2 | 320 | 10.31 | 11.28 | 11.70 | 12.97 | 13.39 |
 | 1JJ2 | 800 | 8.71 | 9.21 | 9.58 | 5.34 | 5.58 |
 | 1JJ2 | 1600 | 8.24 | 7.25 | 7.47 | 4.88 | 5.14 |
 

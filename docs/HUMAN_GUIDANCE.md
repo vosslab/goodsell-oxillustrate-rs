@@ -8,6 +8,10 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-23: Thin the heavy black borders on the 320-pixel 50S raster figure.
+
+- 2026-12-23: Write the README for instructors who want to make striking protein images.
+
 - 2026-12-23: Update the README and add a page comparing small and large molecules and
   raster and SVG output.
 

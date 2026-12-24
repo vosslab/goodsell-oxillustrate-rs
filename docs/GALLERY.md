@@ -87,6 +87,9 @@ This assembly from both posters makes the relationship between DNA and protein e
 
 ![Gold DNA wrapped around the blue histone core of a nucleosome](screenshots/gallery_nucleosome.webp)
 
+[Show the side view](screenshots/nucleosome_side.webp) or use the
+[two-slide classroom activity](../README.md#show-dna-from-two-angles).
+
 ```bash
 ./target/release/illustrate --pdb 1aoi --scene examples/gallery/nucleosome.json \
   --output output_gallery/nucleosome.png

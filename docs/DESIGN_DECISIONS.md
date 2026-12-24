@@ -22,6 +22,18 @@ authoritative code or contract document, rather than a person.
 **Owner.** <the authoritative code or contract doc>
 ```
 
+### Classroom examples
+
+**Decision.** Pair a downloadable figure with a question and a reproducible command.
+Keep the two nucleosome scenes identical apart from orientation.
+
+**Why.** Instructors can teach directly from the images or customize them. Holding
+colors and assembly fixed helps students follow the DNA when the viewpoint changes.
+
+**Consequence.** Check both views together after changes to the nucleosome scene.
+
+**Owner.** [Classroom activity](../README.md#show-dna-from-two-angles).
+
 ### Comparing molecular illustrations
 
 **Decision.** Show both molecules at the same pixels per Angstrom first. Use independently
@@ -63,6 +75,11 @@ between adjacent samples and use pixels per Angstrom to set stroke width and dep
 
 **Why.** A fixed neighborhood can darken dense assemblies and leave thin edges on close-ups.
 The 2LYZ and 1JJ2 comparisons showed more consistent near-black coverage with adaptive strokes.
+
+At 320 pixels the original minimum stroke width left 21.93% of 1JJ2 near black.
+Tapering the silhouette and subunit widths below three pixels per Angstrom and adjusting
+the smoothing thresholds reduced that to 10.31%. The other five benchmark PNGs stayed
+byte-identical. Keep a fully black silhouette core with fractional edge coverage.
 
 **Consequence.** Scenes that need reference kernels set `outlines.adaptive` to false.
 Adaptive mode uses one extra byte per canvas pixel. Both modes share shading,
