@@ -1,11 +1,17 @@
 //! Experimental geometry-only SVG export.
 //!
-//! Usage: `cargo run --example protein_svg -- [--lighting flat|gradient|contact] INPUT SETTINGS > protein.svg`
+//! Usage: `cargo run --example protein_svg -- [OPTIONS] INPUT SETTINGS > protein.svg`
 //! The SVG is a depth-ordered collection of atom circles. It deliberately does not use the
 //! raster outline, shading, or shadow passes, whose calculations are defined per output pixel.
 
+#[path = "protein_svg/ambient.rs"]
+mod ambient;
+#[path = "protein_svg/boundaries.rs"]
+mod boundaries;
 #[path = "protein_svg/contact.rs"]
 mod contact;
+#[path = "protein_svg/visibility.rs"]
+mod visibility;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::Write;
@@ -23,8 +29,27 @@ const CONTACT_DARKENING: f64 = 0.26;
 struct Arguments {
     input: PathBuf,
     settings: PathBuf,
-    #[arg(long, value_enum, default_value_t = Lighting::Contact)]
+    #[command(flatten)]
+    options: Options,
+}
+
+#[derive(Clone, Copy, clap::Args)]
+struct Options {
+    #[arg(long, value_enum, default_value_t = Lighting::Ambient)]
     lighting: Lighting,
+    #[arg(long, value_enum, default_value_t = Outlines::Hierarchical)]
+    outlines: Outlines,
+    /// Retain covered disks for editing and comparison.
+    #[arg(long)]
+    keep_hidden: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
+enum Outlines {
+    /// Recessed black disks only.
+    Depth,
+    /// Emphasize the silhouette and chain boundaries over internal detail.
+    Hierarchical,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
@@ -35,6 +60,8 @@ enum Lighting {
     Gradient,
     /// Shade overlapping atoms according to local 3D geometry.
     Contact,
+    /// Combine contact shadows with local hemisphere exposure.
+    Ambient,
 }
 
 fn border(scene: &Scene) -> f64 {
@@ -74,7 +101,7 @@ fn visible_spheres(scene: &Scene) -> Vec<&Sphere> {
     spheres
 }
 
-fn bounds(scene: &Scene, spheres: &[&Sphere]) -> Bounds {
+fn bounds(scene: &Scene, spheres: &[&Sphere], outline_width: f64) -> Bounds {
     let mut bounds = Bounds {
         left: f64::from(scene.width),
         top: f64::from(scene.height),
@@ -82,7 +109,7 @@ fn bounds(scene: &Scene, spheres: &[&Sphere]) -> Bounds {
         bottom: 0.0,
     };
     for sphere in spheres {
-        let radius = sphere.radius + border(scene);
+        let radius = sphere.radius + outline_width;
         bounds.left = bounds.left.min(sphere.center[1] - radius);
         bounds.top = bounds.top.min(sphere.center[0] - radius);
         bounds.right = bounds.right.max(sphere.center[1] + radius);
@@ -103,7 +130,7 @@ fn bounds(scene: &Scene, spheres: &[&Sphere]) -> Bounds {
     bounds
 }
 
-fn fogged_color(scene: &Scene, sphere: &Sphere, back: f64, front: f64) -> [f64; 3] {
+fn fogged_color(scene: &Scene, sphere: &Sphere, back: f64, front: f64, exposure: f64) -> [f64; 3] {
     let amount = if front > back {
         ((sphere.center[2] - back) / (front - back)).clamp(0.0, 1.0)
     } else {
@@ -111,7 +138,7 @@ fn fogged_color(scene: &Scene, sphere: &Sphere, back: f64, front: f64) -> [f64; 
     };
     let molecular_weight = scene.fog.back + amount * (scene.fog.front - scene.fog.back);
     let shade = if scene.shadows.enabled {
-        (0.80 + 0.20 * amount).max(scene.shadows.brightness_floor)
+        ((0.80 + 0.20 * amount) * (0.80 + 0.20 * exposure)).max(scene.shadows.brightness_floor)
     } else {
         1.0
     };
@@ -181,12 +208,89 @@ fn paint_id(color: [u8; 3], shadow: contact::Contact) -> String {
     }
 }
 
+#[cfg(test)]
 fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
+    render_svg(
+        scene,
+        Options {
+            lighting,
+            outlines: Outlines::Depth,
+            keep_hidden: true,
+        },
+    )
+}
+
+fn paint_layers(
+    scene: &Scene,
+    spheres: &[&Sphere],
+    hierarchical: bool,
+    width: f64,
+) -> Vec<(usize, f64)> {
+    // A separate silhouette layer keeps exposed edges heavier than internal
+    // depth gaps. Each ink disk is a paint operation with its own visibility.
+    let mut layers = Vec::new();
+    if hierarchical && (scene.outlines.contour_enabled || scene.outlines.subunit_enabled) {
+        layers.extend((0..spheres.len()).map(|index| (index, width * 1.55)));
+    }
+    let recess = (3.0 * scene.pixels_per_angstrom).max(9.0);
+    let mut ink = 0;
+    for (i, sphere) in spheres.iter().enumerate() {
+        if !hierarchical || scene.outlines.contour_enabled {
+            while ink < spheres.len() && spheres[ink].center[2] - recess <= sphere.center[2] {
+                layers.push((ink, if hierarchical { width * 0.55 } else { width }));
+                ink += 1;
+            }
+        }
+        layers.push((i, 0.0));
+    }
+    layers
+}
+
+fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
+    let lighting = options.lighting;
     let spheres = visible_spheres(scene);
     if spheres.is_empty() {
         return Err("scene has no visible spheres".into());
     }
-    let bounds = bounds(scene, &spheres);
+    let hierarchical = options.outlines == Outlines::Hierarchical;
+    let width = border(scene);
+    let boundary_width = width * 1.15;
+    let chains = hierarchical && scene.outlines.subunit_enabled;
+    let paths = if chains {
+        boundaries::paths(&spheres, boundary_width)
+    } else {
+        Vec::new()
+    };
+    let layers = paint_layers(scene, &spheres, hierarchical, width);
+    let bounds = bounds(
+        scene,
+        &spheres,
+        layers.iter().map(|x| x.1).fold(0.0, f64::max),
+    );
+    let keep = if options.keep_hidden {
+        vec![true; layers.len()]
+    } else {
+        let disks: Vec<_> = layers
+            .iter()
+            .map(|&(i, extra)| {
+                let [y, x, _] = spheres[i].center;
+                [y, x, spheres[i].radius + extra]
+            })
+            .collect();
+        visibility::visible_with_padding(&disks, |layer| {
+            let (i, extra) = layers[layer];
+            if chains && extra == 0.0 && !paths[i].is_empty() {
+                boundary_width
+            } else {
+                0.0
+            }
+        })
+    };
+    let retained: Vec<_> = layers
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(layer, keep)| keep.then_some(layer))
+        .collect();
     if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
         return Err("visible spheres lie outside the canvas".into());
     }
@@ -199,14 +303,20 @@ fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
         bounds.left, bounds.top, bounds.width(), bounds.height(), bounds.width(), bounds.height()
     )
     .expect("writing to String cannot fail");
-    writeln!(output, "  <desc>Orthographic projection at {:.4} SVG units per Angstrom. Black rims indicate projected depth gaps. Shading is illustrative.</desc>", scene.pixels_per_angstrom).unwrap();
+    writeln!(output, "  <desc>Orthographic projection at {:.4} SVG units per Angstrom. Outlines and shading illustrate projected geometry.</desc>", scene.pixels_per_angstrom).unwrap();
+    let exposure = if lighting == Lighting::Ambient && scene.shadows.enabled {
+        ambient::exposure(&spheres)
+    } else {
+        vec![1.0; spheres.len()]
+    };
     let colors: Vec<_> = spheres
         .iter()
-        .map(|s| channels(fogged_color(scene, s, back, front)))
+        .zip(exposure)
+        .map(|(s, e)| channels(fogged_color(scene, s, back, front, e)))
         .collect();
     let shaded =
         lighting != Lighting::Flat && scene.shadows.enabled && scene.shadows.brightness_floor < 1.0;
-    let contacts = if shaded && lighting == Lighting::Contact {
+    let contacts = if shaded && matches!(lighting, Lighting::Contact | Lighting::Ambient) {
         contact::contacts(&spheres)
     } else {
         vec![contact::Contact::default(); spheres.len()]
@@ -214,10 +324,10 @@ fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
     if shaded {
         let scale = (scene.pixels_per_angstrom / 7.0).clamp(0.2, 1.0);
         output.push_str("  <defs>\n");
-        for (color, shadow) in colors
+        for (color, shadow) in retained
             .iter()
-            .copied()
-            .zip(contacts.iter().copied())
+            .filter(|layer| layer.1 == 0.0)
+            .map(|&(i, _)| (colors[i], contacts[i]))
             .collect::<BTreeSet<_>>()
         {
             let contrast = if shadow.level == 0 {
@@ -242,21 +352,40 @@ fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
         )
         .expect("writing to String cannot fail");
     }
-    // Merge two depth-ordered lists. Recess ink by a molecular distance so
-    // nearby fills merge while deep gaps retain the exposed black rim.
-    let recess = (3.0 * scene.pixels_per_angstrom).max(9.0);
-    let mut ink = spheres.iter().peekable();
     output.push_str("  <g id=\"molecular-surface\">\n");
-    for (index, (sphere, color)) in spheres.iter().zip(colors).enumerate() {
-        while let Some(disk) = ink.next_if(|disk| disk.center[2] - recess <= sphere.center[2]) {
-            circle(&mut output, disk, disk.radius + border(scene), "#000");
+    let mut group = None;
+    for (index, extra) in retained {
+        let sphere = spheres[index];
+        let identity = boundaries::identity(sphere);
+        if group != Some(identity) {
+            if group.is_some() {
+                output.push_str("  </g>\n");
+            }
+            writeln!(
+                output,
+                "  <g class=\"chain-{} copy-{}\">",
+                identity.0, identity.1
+            )
+            .unwrap();
+            group = Some(identity);
         }
+        if extra > 0.0 {
+            circle(&mut output, sphere, sphere.radius + extra, "#000");
+            continue;
+        }
+        if chains {
+            output.push_str(&paths[index]);
+        }
+        let color = colors[index];
         let fill = if shaded {
             format!("url(#{})", paint_id(color, contacts[index]))
         } else {
             rgb(color)
         };
         circle(&mut output, sphere, sphere.radius, &fill);
+    }
+    if group.is_some() {
+        output.push_str("  </g>\n");
     }
     output.push_str("  </g>\n</svg>\n");
     Ok(output)
@@ -277,7 +406,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let structure = load_structure(args.input)?;
     let scene = prepare_scene(&structure, &settings)?;
     let mut stdout = std::io::BufWriter::new(std::io::stdout().lock());
-    stdout.write_all(svg(&scene, args.lighting)?.as_bytes())?;
+    stdout.write_all(render_svg(&scene, args.options)?.as_bytes())?;
     stdout.flush()?;
     Ok(())
 }
@@ -316,6 +445,38 @@ mod tests {
             chain_id: 0,
             residue_number: None,
         }
+    }
+
+    #[test]
+    fn default_export_respects_outline_switches_and_keeps_chain_order() {
+        let options = Arguments::parse_from(["protein_svg", "in.cif", "scene.json"]).options;
+        let mut scene = scene(vec![
+            sphere(20.0, 20.0, -12.0, [1.0; 3]),
+            sphere(20.0, 25.0, -5.0, [1.0; 3]),
+        ]);
+        scene.spheres[1].chain_id = 3;
+        let drawing = render_svg(&scene, options).unwrap();
+        assert!(drawing.contains("<path"));
+        assert!(drawing.find("chain-0 copy-0").unwrap() < drawing.find("chain-3 copy-0").unwrap());
+        scene.outlines.subunit_enabled = false;
+        let contours = render_svg(&scene, options).unwrap();
+        assert!(!contours.contains("<path"));
+        assert!(contours.contains("#000"));
+        scene.outlines.contour_enabled = false;
+        assert!(!render_svg(&scene, options).unwrap().contains("#000"));
+    }
+
+    #[test]
+    fn nearest_underlying_chain_or_assembly_copy_owns_the_boundary() {
+        let front = sphere(20.0, 20.0, -5.0, [1.0; 3]);
+        let middle = sphere(20.0, 25.0, -10.0, [1.0; 3]);
+        let mut far = sphere(20.0, 25.0, -15.0, [1.0; 3]);
+        far.chain_id = 1;
+        assert!(boundaries::paths(&[&far, &front], 1.0)[1].contains("<path"));
+        assert!(boundaries::paths(&[&far, &middle, &front], 1.0)[2].is_empty());
+        far.chain_id = 0;
+        far.assembly_instance = 1;
+        assert!(boundaries::paths(&[&far, &front], 1.0)[1].contains("<path"));
     }
 
     #[test]

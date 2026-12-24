@@ -5,6 +5,7 @@ These new renders take their subjects and restrained colors from David S. Goodse
 [Molecular Machinery posters from 2002 and 2014](https://pdb101.rcsb.org/learn/flyers-posters-and-calendars/poster/molecular-machinery-a-tour-of-the-protein-data-bank).
 
 Each image is fitted independently; the molecules are **not shown at a common physical scale**.
+See [lysozyme beside the 50S subunit](COMPARISON.md) at a shared scale and compare output formats.
 Colors identify chains or molecular components, as described below. Water and hydrogen are hidden.
 The renderer trims unused canvas space, leaving three pixels of padding. Native exports default
 to 300 dpi; change this with `--dpi`. Add any page margins afterward.

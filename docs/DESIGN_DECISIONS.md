@@ -22,6 +22,40 @@ authoritative code or contract document, rather than a person.
 **Owner.** <the authoritative code or contract doc>
 ```
 
+### Comparing molecular illustrations
+
+**Decision.** Show both molecules at the same pixels per Angstrom first. Use independently
+fitted views to compare output formats at the same canvas size.
+
+**Why.** Independent fitting makes small molecules legible but obscures the physical size
+difference. Fixed-scale and fitted views answer different questions.
+
+**Consequence.** Keep paired previews in the same orientation, identify crops and report
+measurements from native renders before WebP encoding.
+
+**Owner.** [Comparison page](COMPARISON.md) and [plate generator](../devel/render_comparison.sh).
+
+### SVG lighting, borders and visibility
+
+**Decision.** Combine contact gradients with bounded, directionally weighted ambient
+occlusion. Draw the silhouette, chain transitions and recessed depth lines at 1.55,
+1.15 and 0.55 times the scale-dependent border width. Keep both choices independent.
+
+**Why.** The first 320-pixel trial with up to 45% ambient darkening made the ribosome
+look speckled. A second trial capped darkening at 20% and strengthened silhouette and
+chain widths from 1.22 and 0.88. Visual comparison favored this combination. The
+[measurements](USAGE.md#svg-measurements) show the tradeoff in darkness across scales.
+These weights are illustration choices based on two structures in one orientation.
+
+**Consequence.** Evaluate lighting and chain ownership against the full projected scene.
+Use the nearest underlying disk to classify each rim interval. Preserve painter order
+across chain groups. Cull only when later opaque disks cover the whole operation,
+including any boundary stroke, with a one-unit inset. Compute bounds before removal.
+Keep uncertain cases and compare full and reduced images after changes.
+
+**Owner.** [SVG exporter](../examples/protein_svg.rs) and its
+[geometry modules](../examples/protein_svg/).
+
 ### Scale-aware raster borders
 
 **Decision.** Default to adaptive outlines and keep the reference kernels selectable. Place strokes

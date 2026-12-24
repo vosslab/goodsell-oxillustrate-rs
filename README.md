@@ -1,25 +1,30 @@
 # goodsell-oxillustrate-rs
 
-Create Goodsell-style protein images for seminar slides, posters, and lab reports. Turn molecular coordinates into PNG or WebP figures with soft colors and clear outlines, using a command-line tool.
+This Rust command-line tool turns molecular coordinates into Goodsell-style figures for slides, posters, and lab reports. Adaptive black outlines help distinguish chains in small proteins and large assemblies.
 
-Show the shape of a protein, distinguish its chains, and highlight bound molecules. Atoms appear
-as space-filling spheres, with shadows and outlines that make molecular boundaries easier to see.
+## From lysozyme to the ribosome
+
+The main renderer produces transparent PNG and lossless WebP images. An experimental
+Rust example exports editable SVG circles, gradients and paths.
 
 <!-- screenshots:begin (managed by screenshot-docs) -->
+![Gold lysozyme beside the much larger 50S ribosomal subunit with blue RNA and gold proteins](docs/screenshots/molecules_same_scale.webp)
+
+Lysozyme (2LYZ, left) and the 50S ribosomal subunit (1JJ2, right) share one physical scale.
+[Compare raster and SVG at three canvas sizes](docs/COMPARISON.md) or
+[open the editable lysozyme SVG](docs/screenshots/2lyz_ambient.svg).
+
 ![Hemoglobin with pink and peach protein chains and red heme groups](docs/screenshots/hemoglobin.webp)
 <!-- screenshots:end -->
 
-Human hemoglobin, PDB entry 2HHB. Protein chain pairs are pink and peach; heme groups are red.
-The commands below reproduce this image.
-
-Browse [docs/GALLERY.md](docs/GALLERY.md) for eight poster-inspired examples, from a small enzyme
-to a complete virus, with colors, scene files, and commands you can reuse.
+The quick start reproduces this view of human hemoglobin (2HHB). The pink and peach chain
+pairs surround four red heme groups. The [molecular gallery](docs/GALLERY.md) includes
+eight reusable scenes, from a small enzyme to a complete virus.
 
 ## Quick start
 
-The current version installs from source. You need Rust 1.99.1 or newer with Cargo for the
-one-time build and internet access to fetch this example. See [docs/INSTALL.md](docs/INSTALL.md)
-for setup. Run these commands from this repository's folder:
+Build from the repository root with Rust 1.99.1 or newer and Cargo. The first build fetches
+dependencies and the example downloads 2HHB. See [installation](docs/INSTALL.md) for setup.
 
 ```bash
 cargo build --release --locked
@@ -28,80 +33,62 @@ mkdir -p output
   --output output/hemoglobin.png
 ```
 
-Open `output/hemoglobin.png` in your image viewer. The cropped PNG can be inserted into a
-presentation, poster, or report. After the build, use the same `illustrate` program for new images;
-you do not need Python, a GPU, or a running molecular viewer.
+Open `output/hemoglobin.png`. The transparent figure measures 844 x 730 pixels after trimming.
+Rendering requires no Python, GPU or molecular viewer.
 
 ## Use your own protein
 
-Use its PDB entry ID to download and render in one command:
+Fetch a PDB entry by ID or supply a local file. These examples show both input routes.
 
 ```bash
 ./target/release/illustrate --pdb 1lmb --output output/my_protein.webp
+./target/release/illustrate examples/sample.cif --output output/sample.png
 ```
 
-Or use a coordinate file you already have. Replace `your_protein.cif` with its filename:
-
-```bash
-./target/release/illustrate your_protein.cif --output output/my_protein.png
-```
-
-These commands fit the molecule into an 800 x 800 canvas, then trim empty space with three pixels
-of padding. Chain colors help distinguish the components.
-The first model and deposited coordinates are used by default. Waters and hydrogen atoms are
-hidden; other bound molecules are retained. PDBML XML and gzip-compressed coordinate files also work.
-
-## Pick a background
-
-New scenes default to transparent, so your molecule can sit directly on a slide or poster.
-Both PNG and WebP preserve transparency. Choose an opaque background when you want one:
-
-```bash
-./target/release/illustrate --pdb 1lmb --background white --output output/white.png
-./target/release/illustrate --pdb 1lmb --background black --output output/black.webp
-```
-
-All bundled scenes and documentation images use transparency, so they follow the page background
-in light and dark themes. `--background transparent` also overrides an explicit scene color.
-The filename selects PNG or lossless WebP; no conversion program is needed.
+Replace the [four-atom test file](examples/README.md) with your own PDB, mmCIF or PDBML XML
+file. Gzip input also works. By default the renderer fits the first model's deposited
+coordinates into an 800 x 800 canvas, colors chains and trims empty space to three pixels
+of padding. It hides water and hydrogen and retains other bound molecules.
 
 ## Make the figure yours
 
-- Make a larger image with `--width 1600 --height 1200`.
-- Set print resolution with `--dpi 300` (the default). Choose enough pixels for the intended
-  size: 2400 output pixels at 300 dpi spans 8 inches. The CLI reports the final cropped size.
-- Show a biological assembly with `--assembly 1`, when that assembly is defined in the file.
-  Deposited coordinates alone may show only part of the complete complex.
-- Set chain colors, highlight a ligand, or rotate the view with a JSON scene file.
-  [examples/hemoglobin.json](examples/hemoglobin.json) supplies the settings for the image above.
+- **Background.** PNG and WebP preserve transparency. Use `--background white`,
+  `--background black` or `--background transparent` to override the scene color.
+- **Print size.** Set canvas dimensions with `--width 1600 --height 1200`. At the default
+  300 dpi, 2400 **output** pixels span 8 inches. Check the cropped size the CLI reports.
+- **Assembly.** Use `--assembly 1` when the file defines that biological assembly.
+  Deposited coordinates alone may show only part of a complex.
+- **Colors and view.** An optional [JSON scene](examples/hemoglobin.json) can color chains,
+  highlight a ligand and rotate the view.
+- **Vector editing.** Use the [SVG example](docs/USAGE.md#experimental-svg-output)
+  with local coordinates and a scene file. Its projected circles approximate the raster
+  renderer's shading and overlap.
 
-JSON is optional. For a larger image prepared for printing:
+For a larger print image of lambda repressor bound to DNA, run the following command.
 
 ```bash
 ./target/release/illustrate --pdb 1lmb --width 2400 --height 1800 --dpi 300 \
   --output output/protein_print.png
 ```
 
-Follow [docs/USAGE.md](docs/USAGE.md) for scene-file examples and command options. It also shows
-rendered examples of lambda repressor bound to DNA and a complete virus capsid, with commands
-you can reuse for each.
+## Documentation and methods
 
-## Help and scientific method
+- [Install](docs/INSTALL.md) covers requirements and tested platforms.
+- [Usage](docs/USAGE.md) explains models, assemblies, scenes and command options.
+- [Raster and SVG comparison](docs/COMPARISON.md) shows how borders and shadows change with scale.
+- [Gallery](docs/GALLERY.md) provides scene files and commands for eight illustrations.
+- [Rendering method](docs/REFERENCE_SPEC.md) describes the reference comparisons.
+- [Project layout](docs/FILE_STRUCTURE.md) maps the source and further documentation.
 
-- [docs/INSTALL.md](docs/INSTALL.md): installation, requirements, and tested platforms.
-- [docs/USAGE.md](docs/USAGE.md): image size, colors, orientation, models, and assemblies.
-- [docs/REFERENCE_SPEC.md](docs/REFERENCE_SPEC.md): rendering method and reference comparisons.
-- [docs/FILE_STRUCTURE.md](docs/FILE_STRUCTURE.md): further project documentation and source layout.
-
-This tool makes static PNG and WebP illustrations. It does not create ribbons, molecular surfaces,
-animations, or interactive views.
+The tool makes static space-filling illustrations. Ribbons, molecular surface meshes,
+animations and interactive views are outside its scope.
 
 ## Citation and license
 
 The rendering method follows Goodsell DS, Autin L, Olson AJ (2019),
 [*Illustrate: Software for Biomolecular Illustration*](https://doi.org/10.1016/j.str.2019.08.011).
-This is a new Rust implementation; the legacy code was used for comparison and removed.
+This Rust implementation used the legacy code for comparison. The repository no longer
+includes that code.
 
-Source code: [LICENSE.AGPL-3.0](LICENSE.AGPL-3.0).
-
-Documentation and other non-code materials: [LICENSE.CC-BY-4.0](LICENSE.CC-BY-4.0).
+Source code uses [AGPL-3.0-only](LICENSE.AGPL-3.0). Documentation and other non-code
+materials use [CC BY 4.0](LICENSE.CC-BY-4.0).

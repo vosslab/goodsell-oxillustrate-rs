@@ -8,6 +8,12 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-23: Update the README and add a page comparing small and large molecules and
+  raster and SVG output.
+
+- 2026-12-23: Complete concrete follow-through and verification while the next safe step
+  is clear. Document assumptions and use comparisons to decide which changes to keep.
+
 - 2026-12-23: Add geometry-based contact shadows to the SVG renderer.
 
 - 2026-12-23: While the project is pre-production, improve the design freely. Test proposed

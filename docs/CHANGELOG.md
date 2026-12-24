@@ -4,6 +4,13 @@
 
 ### Additions and New Features
 
+- Refresh the README and add a [raster and SVG comparison](COMPARISON.md) with a common-scale
+  view of 2LYZ and 1JJ2, three canvas sizes and a script to regenerate the previews.
+
+- Default the SVG example to ambient contact lighting and hierarchical outlines. Group
+  editable chain segments and skip provably covered geometry. Add `--keep-hidden` and
+  [three-scale comparisons](USAGE.md#svg-measurements) for 2LYZ and 1JJ2.
+
 - Add geometry-based contact shadows to the SVG example. Replace the prototype `--flat`
   switch with `--lighting contact|gradient|flat`. Default to contact lighting. Include the
   [editable 2LYZ example](screenshots/2lyz_contact.svg) and two-scale comparisons.

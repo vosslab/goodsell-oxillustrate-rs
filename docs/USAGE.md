@@ -226,8 +226,8 @@ count toward the numerator. Both numerator and total image area are weighted by 
 This measures how much of the molecule appears dark, including shadows. It cannot distinguish
 a continuous border from scattered black dots.
 
-Run `bash devel/compare_outlines.sh` with Cargo, curl, jq, rsvg-convert and ImageMagick 7.
-The [script](../devel/compare_outlines.sh) downloads the coordinates once, prints the coverage
+Run `bash devel/compare_outlines.sh` with Cargo, curl, Python with Pillow, rsvg-convert and ImageMagick 7.
+The [script](../devel/compare_outlines.sh) caches the coordinates, writes metrics.csv
 and saves PNGs, editable SVGs and comparison sheets under `target/outline_comparison/`.
 
 ### Lighter outlines and shadows
@@ -250,6 +250,24 @@ use `"outlines": {"contour_enabled": false}`. These are scene settings passed wi
 
 ## Experimental SVG output
 
+[Compare raster and SVG](COMPARISON.md) at a shared physical scale and three canvas sizes.
+
+[Open the editable 2LYZ SVG](screenshots/2lyz_ambient.svg) or
+[compare the 800-pixel renders](screenshots/svg_surface_800.webp).
+
+The top row shows lysozyme and the bottom row shows the 50S ribosomal subunit.
+Read across from adaptive raster to four SVG treatments. The first SVG uses contact
+shadows with depth outlines. The next two add ambient lighting or hierarchical outlines
+independently. The last column combines both, the new SVG default.
+
+![Raster, contact, ambient, hierarchy and combined at 320 pixels](screenshots/svg_surface_320.webp)
+
+The [1600-pixel center crops](screenshots/svg_detail_1600.webp) show adaptive raster,
+contact with depth outlines and the new default. Notice the thin internal lines and
+darker recesses on lysozyme. Individual atoms remain more distinct in the ribosome SVG.
+
+### Earlier lighting comparisons
+
 **Left to right** are adaptive raster, uniform gradient SVG and contact-shadow SVG.
 The top row shows 2LYZ and the bottom row shows 1JJ2. Contact lighting moves the dark
 edge toward a nearby foreground atom. Look at the overlapping gold lobes in lysozyme.
@@ -262,6 +280,8 @@ The effect is subtler on the ribosome because each atom covers fewer pixels.
 The [320-pixel](screenshots/svg_gradient_320.webp) and
 [800-pixel](screenshots/svg_gradient_800.webp) baseline sheets compare adaptive raster,
 flat fills and [uniform gradients](screenshots/2lyz_gradient.svg).
+
+### Export and edit
 
 Use a local coordinate file and a scene JSON file. The example writes SVG to standard output.
 Choose a separate output path because the shell opens it before the example runs.
@@ -277,13 +297,17 @@ the scene's assembly, orientation, atom rules, fog and background. It paints bla
 behind nearby colored circles so adjacent atoms merge. The file contains editable vector
 circles and scales without a pixel grid.
 
-Choose lighting after the Cargo `--` separator.
+Choose options after the Cargo `--` separator.
 
 | Option | Effect |
 | --- | --- |
-| `--lighting contact` (default) | Shade the strongest local overlap and use uniform lighting elsewhere |
+| `--lighting ambient` (default) | Add local exposure to contact lighting |
+| `--lighting contact` | Shade the strongest local overlap and use uniform lighting elsewhere |
 | `--lighting gradient` | Light every atom from the upper left |
 | `--lighting flat` | Keep depth tint alone |
+| `--outlines hierarchical` (default) | Emphasize outer edges and chain boundaries over interior depth gaps |
+| `--outlines depth` | Use the original single-width recessed outlines |
+| `--keep-hidden` | Keep covered circles and paths for editing |
 
 Disable shadows in the scene to retain just the base colors and fog. Changing a gradient
 in `<defs>` updates all atoms that share that color and lighting.
@@ -292,9 +316,44 @@ Circle order follows atom centers, so intersecting surfaces can overlap differen
 Contact shadows require projected overlap and fade out when the 3D gap reaches one
 receiving atom radius. This lighting cue does not indicate chemical bonding.
 
-The lighting is illustrative. Raster outline controls and separate subunit and residue
-lines are absent. Each projected atom contributes two circles, including hidden atoms.
-At 800 pixels the contact files were about 291 KiB for 2LYZ and 14.1 MiB for 1JJ2.
+Ambient lighting samples 17 directions from the front of each atom. Nearby atoms
+block more light, especially toward the upper left. Hierarchical outlines follow the
+scene's `contour_enabled` and `subunit_enabled` switches. Either enables the silhouette.
+Residue lines and pixel-based raster settings have no SVG equivalent.
+
+Select all groups matching `.chain-0` or `.copy-0` to edit a chain or assembly instance.
+These numeric indices come from the prepared scene. Groups repeat to preserve depth
+order. Use `--keep-hidden` before moving or deleting foreground shapes. Lighting and
+boundary paths stay fixed after editing.
+
+### SVG measurements
+
+Near-black area as a percentage of the molecule, using the same alpha weighting as above.
+
+| Entry | Canvas | Adaptive raster | Contact | Ambient | Hierarchy | Combined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2LYZ | 320 | 8.15 | 9.24 | 9.51 | 6.90 | 7.26 |
+| 2LYZ | 800 | 8.12 | 7.05 | 7.15 | 6.08 | 6.18 |
+| 2LYZ | 1600 | 6.52 | 5.43 | 5.48 | 4.75 | 4.80 |
+| 1JJ2 | 320 | 21.93 | 11.28 | 11.70 | 12.97 | 13.39 |
+| 1JJ2 | 800 | 8.71 | 9.21 | 9.58 | 5.34 | 5.58 |
+| 1JJ2 | 1600 | 8.24 | 7.25 | 7.47 | 4.88 | 5.14 |
+
+At 800 pixels, adding ambient lighting moved lysozyme's tenth percentile brightness
+from 168 to 141, close to the raster's 139. On 1JJ2 it moved from 100 to 93, further
+from the raster's 105. The combined treatment favors visible relief and chain separation.
+It does not consistently match raster darkness.
+
+The [measurements](svg_measurements.csv) include output bytes, single-run export and
+rsvg-convert times in seconds, alpha-weighted mean brightness on a 0-1 scale and
+10th and 90th percentiles for opaque pixels on a 0-255 scale. Brightness excludes
+near-black pixels. Raster export includes rendering. SVG preview time is separate.
+
+The script checks SVG elements, IDs and paint references. It compares decoded RGBA
+pixels with and without hidden geometry at each native size. All six pairs matched.
+At 800 pixels the 1JJ2 file fell from 32.78 to 6.39 MB. Export took 1.73 seconds
+instead of 1.19, while preview took 0.52 seconds instead of 2.60. Other viewers and
+display scales may antialias differently.
 
 ## Rust API
 
