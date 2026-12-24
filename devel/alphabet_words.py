@@ -46,8 +46,8 @@ def layout_font(path: pathlib.Path) -> PIL.ImageFont.FreeTypeFont:
 
 
 #============================================
-def glyph_asset(folder: pathlib.Path, glyph: str) -> tuple[str, PIL.Image.Image]:
-	"""Trim transparent padding and encode an aspect-preserving WebP."""
+def trimmed_glyph(folder: pathlib.Path, glyph: str) -> PIL.Image.Image:
+	"""Load a molecular view cropped to its visible bounds."""
 	case = 'upper' if glyph.isupper() else 'lower'
 	path = folder / case / f'{glyph}.png'
 	with PIL.Image.open(path) as source:
@@ -59,7 +59,21 @@ def glyph_asset(folder: pathlib.Path, glyph: str) -> tuple[str, PIL.Image.Image]
 	if bounds is None or alpha.getextrema()[0] != 0:
 		raise ValueError(f'Expected both transparent background and visible atoms in {path}')
 	image = image.crop(bounds)
-	image.thumbnail((EMBED_EDGE, EMBED_EDGE), PIL.Image.Resampling.LANCZOS)
+	return image
+
+
+#============================================
+def glyph_thumbnail(image: PIL.Image.Image) -> PIL.Image.Image:
+	"""Fit a cropped view to the writer's source image size."""
+	thumbnail = image.copy()
+	thumbnail.thumbnail((EMBED_EDGE, EMBED_EDGE), PIL.Image.Resampling.LANCZOS)
+	return thumbnail
+
+
+#============================================
+def glyph_asset(folder: pathlib.Path, glyph: str) -> tuple[str, PIL.Image.Image]:
+	"""Encode the cropped thumbnail as an aspect-preserving WebP."""
+	image = glyph_thumbnail(trimmed_glyph(folder, glyph))
 	buffer = io.BytesIO()
 	image.save(buffer, format='WebP', quality=90)
 	encoded = base64.b64encode(buffer.getvalue()).decode('ascii')
@@ -93,12 +107,11 @@ def protein_details(path: pathlib.Path) -> dict[str, dict[str, str | int]]:
 
 
 #============================================
-def write_sample(
-	path: pathlib.Path,
+def sample_image(
 	settings: dict[str, int],
 	metrics: dict[str, tuple[int, int, int]],
 	images: dict[str, PIL.Image.Image],
-) -> None:
+) -> PIL.Image.Image:
 	"""Compose the default text with the same metrics and spacing as the writer."""
 	positions = []
 	x = settings['padding']
@@ -114,6 +127,18 @@ def write_sample(
 	sample = PIL.Image.new('RGBA', (width, settings['height']))
 	for image, position in positions:
 		sample.alpha_composite(image, position)
+	return sample
+
+
+#============================================
+def write_sample(
+	path: pathlib.Path,
+	settings: dict[str, int],
+	metrics: dict[str, tuple[int, int, int]],
+	images: dict[str, PIL.Image.Image],
+) -> None:
+	"""Save the writer sample with its PNG credits."""
+	sample = sample_image(settings, metrics, images)
 	metadata = PIL.PngImagePlugin.PngInfo()
 	metadata.add_text('Title', SAMPLE)
 	metadata.add_text('Credit', CREDIT)
@@ -121,25 +146,21 @@ def write_sample(
 
 
 #============================================
-def build_writer(folder: pathlib.Path, font_path: pathlib.Path) -> None:
-	"""From the repo root, build write.html and sample.png beside the rendered atlas."""
-	template = pathlib.Path('examples/alphabet_words.html').read_text(encoding='utf-8')
-	proteins = protein_details(folder / 'index.csv')
-	font = layout_font(font_path)
+def writing_layout(
+	font: PIL.ImageFont.FreeTypeFont,
+	image_sizes: dict[str, tuple[int, int]],
+) -> tuple[dict[str, int], dict[str, tuple[int, int, int]]]:
+	"""Match glyph heights and baselines to the font and widths to the writer assets."""
 	_, cap_top, _, cap_bottom = font.getbbox('H', anchor='ls')
 	scale = CAP_HEIGHT / (cap_bottom - cap_top)
 	metrics = {}
-	assets = {}
-	images = {}
 	for glyph in ALPHABET:
 		_, top, _, bottom = font.getbbox(glyph, anchor='ls')
-		encoded, image = glyph_asset(folder, glyph)
+		image_width, image_height = image_sizes[glyph]
 		top, bottom = round(top * scale), round(bottom * scale)
 		height = bottom - top
-		width = max(1, round(image.width * height / image.height))
+		width = max(1, round(image_width * height / image_height))
 		metrics[glyph] = (width, height, top)
-		images[glyph] = image
-		assets[glyph] = encoded
 
 	padding = round(CAP_HEIGHT * 0.10)
 	baseline = padding - min(top for _, _, top in metrics.values())
@@ -151,6 +172,21 @@ def build_writer(folder: pathlib.Path, font_path: pathlib.Path) -> None:
 		'tracking': round(CAP_HEIGHT * 0.065),
 		'space': round(font.getlength(' ') * scale),
 	}
+	return settings, metrics
+
+
+#============================================
+def build_writer(folder: pathlib.Path, font_path: pathlib.Path) -> None:
+	"""From the repo root, build write.html and sample.png beside the rendered atlas."""
+	template = pathlib.Path('examples/alphabet_words.html').read_text(encoding='utf-8')
+	proteins = protein_details(folder / 'index.csv')
+	font = layout_font(font_path)
+	assets = {}
+	images = {}
+	for glyph in ALPHABET:
+		assets[glyph], images[glyph] = glyph_asset(folder, glyph)
+	image_sizes = {glyph: image.size for glyph, image in images.items()}
+	settings, metrics = writing_layout(font, image_sizes)
 	data = {
 		'sample': SAMPLE, 'layout': settings, 'metrics': metrics, 'assets': assets, 'proteins': proteins,
 	}

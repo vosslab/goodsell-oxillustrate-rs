@@ -3,6 +3,11 @@
 Render a local molecular structure or an RCSB entry to SVG, PNG or WebP with `illustrate`.
 Build the executable first using [INSTALL.md](INSTALL.md). Commands below run from the repo root.
 
+For spelling words with the protein alphabet, see [PROTEIN_ALPHABET.md](PROTEIN_ALPHABET.md). The
+Found edition uses `examples/alphabet_found.csv` and the upright Atkinson Hyperlegible Next variable
+TTF, caches structures in `output/survey/structures/`, and writes `write.html` and `pairs.png` to
+`output/found_letters/`.
+
 ## Quick start
 
 ```bash

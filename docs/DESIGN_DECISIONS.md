@@ -22,19 +22,43 @@ authoritative code or contract document, rather than a person.
 **Owner.** <the authoritative code or contract doc>
 ```
 
-### Protein alphabet views
+### Found protein alphabet views
 
-**Decision.** Render protein heavy atoms from RCSB PDB biological assembly 1 at
-independent scales. Prefer large multimers and use whole-chain selections when
-they improve the silhouette.
+**Decision.** Make the Found alphabet the primary protein letter set. Build each glyph from
+all eligible protein chains in PDB biological assembly 1 and require at least 5,000 eligible
+protein heavy atoms. Use separate sets of PDB entries for uppercase and lowercase. Allow
+different views of the same entry within a case, such as `bdpq`. Fit each view independently
+to Atkinson Hyperlegible Next Bold (700).
+
+**Why.** Including every eligible protein chain shows the shape of the modeled protein portion
+of the assembly. A minimum heavy atom count keeps surfaces substantial at wordmark size.
+Protein atoms alone define the letter edges. Separate sets give each case its own structures,
+and a shared font sets consistent letter heights and a baseline while molecular scale varies.
+
+**Consequence.** Reject any PDB entry shared by the two cases before rendering. Record viewing
+angles and chain IDs in the generated `index.csv`. Show the structure name, RCSB PDB link,
+atom count, and chain count in the writer. Print the letter, structure name, PDB ID, atom count,
+and chain coverage on the sheets. Keep the posters, comparison images, and source guide aligned
+with the manifest. Preserve the earlier selected-chain edition as a reproducible set.
+
+**Owner.** [examples/alphabet_found.csv](../examples/alphabet_found.csv),
+[devel/found_alphabet.py](../devel/found_alphabet.py),
+[devel/render_alphabet.py](../devel/render_alphabet.py), and
+[PROTEIN_ALPHABET_SOURCES.md](PROTEIN_ALPHABET_SOURCES.md).
+
+### Earlier selected-chain alphabet views
+
+**Decision.** Preserve the earlier selected-chain edition as a separate historical and
+reproducible alphabet. It renders selected protein chains from RCSB PDB biological assembly 1
+at independent scales, favoring large multimers when they improve the silhouette.
 
 **Why.** Dense molecular surfaces show detail at wordmark sizes. Whole-chain
 selections preserve subunit positions and make openings and strokes legible.
 
 **Consequence.** Keep at least 5,000 eligible atoms per glyph and publish the PDB
-accession, chain IDs, rotation, and count. The 52 glyphs use 28 structures;
-uppercase G and lowercase w are the single-chain exceptions. Treat the drawings
-as letterforms with independently fitted scales.
+accession, chain IDs, rotation, and count. Treat these drawings as letterforms with
+independently fitted scales. These selected-chain rules describe this edition; the primary
+Found alphabet uses all eligible protein chains and its own manifest.
 
 **Owner.** [examples/alphabet.csv](../examples/alphabet.csv) and
 [devel/render_alphabet.py](../devel/render_alphabet.py).
@@ -58,15 +82,14 @@ ratio when fitting its height to the reference letter.
 
 **Decision.** Offer Multicolor as the default writer palette, Ocean and coral as
 an approximate logo palette, and One ink with a color picker. Keep the standard
-multicolor sample separate from the custom primary wordmark.
+multicolor sample separate from the custom wordmark.
 
 **Why.** Multicolor shows the protein letterforms clearly, while a restrained
 palette makes the lowercase logo composition recognizable and a single ink
 supports monochrome use.
 
-**Consequence.** Keep palette selection available offline. Treat delivery logos,
-fonts, and bundles as optional local extras that the three core builders do not
-regenerate.
+**Consequence.** Keep palette selection available offline. Prepare the optional local SVG
+logos, fonts, and bundles separately from the alphabet build.
 
 **Owner.** [Writer example](../examples/alphabet_words.html),
 [wordmark generator](../devel/alphabet_words.py), and
@@ -75,18 +98,19 @@ regenerate.
 ### Wordmark preview and export
 
 **Decision.** Keep preview paper contrast and on-screen fitting separate from transparent
-PNG export. Make the primary custom wordmark reproducible from the existing alphabet render.
+PNG export. Build the custom Found wordmark with the Found alphabet builder. Rebuild the
+earlier selected-chain wordmark by running the logo script directly.
 
 **Why.** Light One ink needs a contrasting preview surface, and long phrases need readable
-scrolling or fitting. Those display choices should not alter exported pixels. Reproducing the
-hand-spaced primary wordmark gives the selected composition a repeatable source.
+scrolling or fitting. Each wordmark build preserves its own spacing and colors.
 
 **Consequence.** Preserve transparent PNG output independently of preview paper and scale.
-Keep the standard Multicolor sample and other optional logo and font products distinct.
+Write the Found preview to [screenshots/vosslab.webp](screenshots/vosslab.webp) and the
+selected-chain preview to [screenshots/vosslab_selected.webp](screenshots/vosslab_selected.webp).
 
-**Owner.** [Writer example](../examples/alphabet_words.html),
-[primary logo builder](../devel/vosslab_logo.py), and
-[protein alphabet guide](PROTEIN_ALPHABET.md).
+**Owner.** [examples/alphabet_words.html](../examples/alphabet_words.html),
+[devel/found_alphabet.py](../devel/found_alphabet.py), and
+[devel/vosslab_logo.py](../devel/vosslab_logo.py).
 
 ### Classroom examples
 

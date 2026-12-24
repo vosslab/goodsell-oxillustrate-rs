@@ -269,9 +269,25 @@ def _render_batch(rows: list[dict[str, str]], output: pathlib.Path, *, all_chain
 def render_found() -> None:
 	"""Render the found alphabet using every eligible chain in each assembly."""
 	rows = _read_glyph_manifest(FOUND_MANIFEST, FOUND_FIELDS)
+	upper_glyphs = {}
+	lower_glyphs = {}
 	for row in rows:
+		glyph = row['glyph']
 		if not row['name'].strip():
-			raise ValueError(f"{row['glyph']}: expected a structure name")
+			raise ValueError(f'{glyph}: expected a structure name')
+		by_pdb = upper_glyphs if glyph.isupper() else lower_glyphs
+		by_pdb.setdefault(row['pdb'], []).append(glyph)
+	shared_pdb_ids = sorted(upper_glyphs.keys() & lower_glyphs.keys())
+	if shared_pdb_ids:
+		conflicts = []
+		for pdb in shared_pdb_ids:
+			upper = ', '.join(sorted(upper_glyphs[pdb]))
+			lower = ', '.join(sorted(lower_glyphs[pdb]))
+			conflicts.append(f'{pdb} (uppercase {upper}, lowercase {lower})')
+		details = ', '.join(conflicts)
+		raise ValueError(
+			f'{FOUND_MANIFEST}: PDB IDs shared by uppercase and lowercase glyphs: {details}'
+		)
 	_render_batch(rows, FOUND_OUTPUT, all_chains=True)
 
 

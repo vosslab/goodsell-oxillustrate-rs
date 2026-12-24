@@ -4,6 +4,14 @@
 
 ### Additions and New Features
 
+- Add [devel/alphabet_posters.py](../devel/alphabet_posters.py) to build a printable sheet of all
+  26 uppercase and lowercase pairs at shared baselines, with
+  [found_pairs.webp](screenshots/found_pairs.webp).
+  Point to the protein alphabet guide from [USAGE.md](USAGE.md).
+
+- Update the two optional local Found fonts and specimens to revised artwork, version 1.001,
+  distinct from the classic fonts.
+
 - Document [other protein alphabets](OTHER_PROTEIN_ALPHABETS.md) with a `Wow` example.
   Update the credits and compare ten earlier and revised capitals in the
   [protein alphabet guide](PROTEIN_ALPHABET.md).
@@ -15,13 +23,38 @@
 - Finish the lowercase wordmarks, both protein TTFs, custom palette choices,
   and local delivery bundles.
 
-- Expand the [protein alphabet](PROTEIN_ALPHABET.md) to uppercase and lowercase
-  molecular views with at least 5,000 protein atoms per glyph. Add reference
-  sheets, a colorful lowercase `vosslab` preview, and an offline writer that
-  exports transparent wordmarks of up to 60 letters and spaces.
+- Expand the [protein alphabet](PROTEIN_ALPHABET.md) to uppercase and lowercase molecular
+  views with at least 5,000 protein atoms per glyph. Add reference sheets, a colorful lowercase
+  `vosslab` preview, and an offline writer that exports transparent wordmarks of up to 60
+  letters and spaces.
 
 - Add a [protein alphabet](PROTEIN_ALPHABET.md) with 26 PDB entries, chain selections,
   residue ranges and viewing angles.
+
+- Make the Found set in [examples/alphabet_found.csv](../examples/alphabet_found.csv) the
+  primary protein alphabet. Render every eligible protein chain in PDB biological assembly 1,
+  with at least 5,000 eligible protein heavy atoms per glyph. Fit the views to Atkinson
+  Hyperlegible Next Bold (700). Publish print sheets and a comparison showing how adding
+  omitted chains changes three earlier letters. [PROTEIN_ALPHABET.md](PROTEIN_ALPHABET.md)
+
+- Add [devel/found_alphabet.py](../devel/found_alphabet.py) to build the Found glyphs, offline
+  writer, print sheets, and transparent `vosslab` wordmark from the Found manifest.
+
+- Use 24 PDB entries for Found uppercase and 18 for Found lowercase. Check that the two sets
+  share no entries before rendering. Use 22VE for **U** and 2A0Z for **u**. Use 4E3C for **Y**,
+  9BA4 for **x**, and 8K9I for **z**.
+
+- Add **Which proteins?** to show the structure name, RCSB PDB link, atom count, and chain
+  count for each distinct letter in the writer's current text.
+
+- Publish the Found alphabet's PDB entries and research citations in
+  [PROTEIN_ALPHABET_SOURCES.md](PROTEIN_ALPHABET_SOURCES.md). Credit the researchers and the
+  molecular illustrations in [PROTEIN_ALPHABET.md](PROTEIN_ALPHABET.md).
+
+- Preserve the earlier edition's chain selections and viewing angles in
+  [examples/alphabet.csv](../examples/alphabet.csv). Reproduce its wordmark and
+  [screenshots/vosslab_selected.webp](screenshots/vosslab_selected.webp) with
+  [devel/vosslab_logo.py](../devel/vosslab_logo.py).
 
 ### Behavior or Interface Changes
 

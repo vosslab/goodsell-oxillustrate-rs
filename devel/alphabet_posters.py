@@ -13,6 +13,9 @@ import PIL.ImageOps
 import PIL.ImageDraw
 import PIL.ImageFont
 
+# Local modules
+import alphabet_words
+
 
 PAGE_SIZE = (4800, 3400)
 PREVIEW_WIDTH = 1920
@@ -259,6 +262,161 @@ def make_poster(
 
 
 #============================================
+def draw_case_pair(
+	poster: PIL.Image.Image,
+	box: tuple[int, int, int, int],
+	pair: list[tuple[str, str, PIL.Image.Image, int]],
+	fonts: dict[str, PIL.ImageFont.FreeTypeFont],
+	baseline: int,
+	tracking: int,
+) -> None:
+	"""Place both views on the writing baseline with their labels below."""
+	draw = PIL.ImageDraw.Draw(poster)
+	left, _, right, bottom = box
+	draw.rounded_rectangle(box, radius=19, fill="white", outline=RULE, width=2)
+	draw.line((left + 23, baseline, right - 23, baseline), fill="#a9bdb6", width=2)
+	pair_width = sum(view.width for _, _, view, _ in pair) + tracking
+	label_widths = []
+	for glyph, pdb, _, _ in pair:
+		glyph_width = fonts["case"].getlength(glyph)
+		label_width = glyph_width + 10 + fonts["detail"].getlength(pdb)
+		label_widths.append((glyph_width, label_width))
+	center_distance = (pair_width + tracking) / 2
+	minimum_label_distance = sum(width for _, width in label_widths) / 2 + 34
+	label_outset = max(0, (minimum_label_distance - center_distance) / 2)
+	x = left + (right - left - pair_width) // 2
+	label_y = bottom - 22
+	layout = zip(pair, label_widths, (-label_outset, label_outset), strict=True)
+	for (glyph, pdb, view, offset), (glyph_width, label_width), outset in layout:
+		poster.paste(view, (x, baseline + offset), view)
+		label_x = x + (view.width - label_width) / 2 + outset
+		accent = "#14635b" if glyph.isupper() else "#554781"
+		draw.text((label_x, label_y), glyph, fill=accent, font=fonts["case"], anchor="ls")
+		draw.text(
+			(label_x + glyph_width + 10, label_y), pdb,
+			fill=TEXT, font=fonts["detail"], anchor="ls",
+		)
+		x += view.width + tracking
+
+
+#============================================
+def draw_pair_key(
+	poster: PIL.Image.Image,
+	box: tuple[int, int, int, int],
+	fonts: dict[str, PIL.ImageFont.FreeTypeFont],
+	sample: PIL.Image.Image,
+) -> None:
+	"""Fill the last two spaces with a label key and a writing example."""
+	draw = PIL.ImageDraw.Draw(poster)
+	left, top, right, bottom = box
+	middle = (left + right) // 2
+	draw.rounded_rectangle(box, radius=19, fill="#e6f0eb")
+	draw.text(
+		(left + 42, top + 46), "Reading the pairs",
+		fill="#14635b", font=fonts["key_title"], anchor="lt",
+	)
+	lines = (
+		"Each label gives the letter and its",
+		"Protein Data Bank (PDB) code.",
+		"Uppercase and lowercase use",
+		"separate sets of PDB entries.",
+	)
+	for y, line in zip((139, 194, 268, 323), lines, strict=True):
+		draw.text((left + 42, top + y), line, fill=INK, font=fonts["key"], anchor="lt")
+	draw.rounded_rectangle((middle, top + 23, right - 23, bottom - 23), radius=15, fill="white")
+	center = (middle + right - 23) // 2
+	sample = sample.crop(sample.getbbox())
+	sample = PIL.ImageOps.contain(sample, (right - middle - 91, 258), PIL.Image.Resampling.LANCZOS)
+	poster.paste(sample, (center - sample.width // 2, top + 180 - sample.height // 2), sample)
+	draw.text(
+		(center, bottom - 82), "Writer sample", fill=TEXT, font=fonts["detail"], anchor="mt",
+	)
+
+
+#============================================
+def make_pair_poster(
+	data_dir: pathlib.Path,
+	entries: dict[str, dict[str, str]],
+	fonts: dict[str, PIL.ImageFont.FreeTypeFont],
+) -> PIL.Image.Image:
+	"""Show all found case pairs at one scale using the writer's layout."""
+	width, height = 3400, 3800
+	margin, grid_top, gap = 128, 390, 28
+	columns, card_height, row_gap = 4, 432, 26
+	card_width = (width - 2 * margin - (columns - 1) * gap) // columns
+	poster = PIL.Image.new("RGB", (width, height), PAPER)
+	art = {glyph: alphabet_words.trimmed_glyph(data_dir, glyph) for glyph in alphabet_words.ALPHABET}
+	asset_sizes = {glyph: alphabet_words.glyph_thumbnail(view).size for glyph, view in art.items()}
+	reference_font = alphabet_words.layout_font(pathlib.Path(fonts["glyph"].path))
+	settings, metrics = alphabet_words.writing_layout(reference_font, asset_sizes)
+	tracking = settings["tracking"]
+	max_width = max(metrics[glyph][0] + metrics[glyph.lower()][0] + tracking
+		for glyph in string.ascii_uppercase)
+	ascent = min(top for _, _, top in metrics.values())
+	descent = max(top + height for _, height, top in metrics.values())
+	# Each pair uses the same scale, including the widest pair and longest descender.
+	scale = min((card_width - 54) / max_width, (card_height - 89) / (descent - ascent))
+	baseline_offset = 24 - round(ascent * scale)
+	views = {}
+	for glyph, (glyph_width, glyph_height, top) in metrics.items():
+		offset = round(top * scale)
+		view_size = (round(glyph_width * scale), round((top + glyph_height) * scale) - offset)
+		view = art[glyph].resize(view_size, PIL.Image.Resampling.LANCZOS)
+		views[glyph] = (view, offset)
+
+	for index, upper in enumerate(string.ascii_uppercase):
+		row, column = divmod(index, columns)
+		x = margin + column * (card_width + gap)
+		y = grid_top + row * (card_height + row_gap)
+		box = (x, y, x + card_width, y + card_height)
+		pair = [(glyph, entries[glyph]["pdb"], *views[glyph]) for glyph in upper + upper.lower()]
+		draw_case_pair(poster, box, pair, fonts, y + baseline_offset, round(tracking * scale))
+	row, column = divmod(len(string.ascii_uppercase), columns)
+	x = margin + column * (card_width + gap)
+	y = grid_top + row * (card_height + row_gap)
+	right = width - margin
+	sample = alphabet_words.sample_image(settings, metrics, art)
+	draw_pair_key(poster, (x, y, right, y + card_height), fonts, sample)
+
+	draw = PIL.ImageDraw.Draw(poster)
+	accent = "#14635b"
+	title = fonts["title"].font_variant(size=147)
+	title.set_variation_by_axes([700])
+	draw.line((margin, 104, right, 104), fill=RULE, width=3)
+	draw.line((margin, 104, margin + 496, 104), fill=accent, width=8)
+	draw.text((margin, 151), "The found protein alphabet", fill=INK, font=title, anchor="lt")
+	draw.text(
+		(margin, 311), "Uppercase and lowercase at their writing heights on a shared baseline.",
+		fill=TEXT, font=fonts["deck"], anchor="lt",
+	)
+	draw.text((right, 153), "Case pairs", fill=accent, font=fonts["case"], anchor="rt")
+	draw.text((right, 213), "Aa\u2013Zz", fill=INK, font=fonts["range"], anchor="rt")
+	draw.line((margin, 3643, right, 3643), fill=RULE, width=3)
+	draw.text(
+		(margin, 3686), "Illustrations by Neil R. Voss  \u00b7  CC BY 4.0",
+		fill=TEXT, font=fonts["detail"], anchor="lt",
+	)
+	draw.text(
+		(right, 3686), "Letter targets in Atkinson Hyperlegible Next Bold",
+		fill=TEXT, font=fonts["detail"], anchor="rt",
+	)
+	return poster
+
+
+#============================================
+def save_poster(
+	poster: PIL.Image.Image,
+	print_path: pathlib.Path,
+	preview_path: pathlib.Path,
+) -> None:
+	"""Save a 300 dpi print PNG and the matching web preview."""
+	poster.save(print_path, dpi=(300, 300))
+	preview_size = (PREVIEW_WIDTH, round(poster.height * PREVIEW_WIDTH / poster.width))
+	preview = poster.resize(preview_size, PIL.Image.Resampling.LANCZOS)
+	preview.save(preview_path, quality=90)
+
+
+#============================================
 def build_posters(
 	data_dir: pathlib.Path,
 	fonts: dict[str, PIL.ImageFont.FreeTypeFont],
@@ -266,7 +424,7 @@ def build_posters(
 	*,
 	found: bool = False,
 ) -> None:
-	"""Save both print sheets and their web previews for one alphabet."""
+	"""Save an alphabet's print sheets and matching web previews."""
 	entries = load_index(data_dir / "index.csv")
 	if found and any(entry["selection"] != "all" for entry in entries.values()):
 		raise ValueError("The found alphabet sheets require all protein chains for every letter")
@@ -275,12 +433,12 @@ def build_posters(
 	else:
 		preview_names = ("protein_alphabet.webp", "protein_alphabet_lowercase.webp")
 	previews.mkdir(parents=True, exist_ok=True)
-	preview_size = (PREVIEW_WIDTH, round(PAGE_SIZE[1] * PREVIEW_WIDTH / PAGE_SIZE[0]))
 	for letter_case, preview_name in zip(("uppercase", "lowercase"), preview_names, strict=True):
 		poster = make_poster(data_dir, entries, fonts, letter_case, found=found)
-		poster.save(data_dir / f"{letter_case}.png", dpi=(300, 300))
-		preview = poster.resize(preview_size, PIL.Image.Resampling.LANCZOS)
-		preview.save(previews / preview_name, quality=90)
+		save_poster(poster, data_dir / f"{letter_case}.png", previews / preview_name)
+	if found:
+		poster = make_pair_poster(data_dir, entries, fonts)
+		save_poster(poster, data_dir / "pairs.png", previews / "found_pairs.webp")
 
 
 #============================================

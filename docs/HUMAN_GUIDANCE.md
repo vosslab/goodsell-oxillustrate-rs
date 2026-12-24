@@ -22,6 +22,9 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 - 2026-12-24: I find that some letters seem artificially designed to look like the letter,
   which takes away from the appeal.
 
+- 2026-12-24: The bottom part of the "U" structure throws me off. I want to find a different
+  "U" and make the lowercase a distinct structure from the uppercase.
+
 - 2026-12-23: Base checks on product needs. Avoid arbitrary thresholds, exhaustive matrices,
   exact comparisons and version gates unless compatibility or correctness depends on them.
 
