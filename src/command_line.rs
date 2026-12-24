@@ -2,7 +2,7 @@ use clap::{Parser, ValueEnum};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oxillustrate::{Error, SceneSettings};
+use oxillustrate::{Error, Lighting, Outlines, RenderStyle, SceneSettings, VectorOptions};
 
 #[derive(Parser)]
 #[command(
@@ -18,7 +18,22 @@ struct Arguments {
     /// Download an RCSB entry by PDB ID, for example 1lmb.
     #[arg(long, value_name = "ID", required_unless_present = "input")]
     pdb: Option<String>,
-    /// Destination .png or .webp file.
+    /// Rendering style. Vector (default) supports all formats. Goodsell supports PNG and WebP.
+    #[arg(long, value_enum)]
+    style: Option<Style>,
+    /// Vector shading (default ambient).
+    #[arg(long, value_enum)]
+    lighting: Option<Lighting>,
+    /// Vector outlines (default hierarchical).
+    #[arg(long, value_enum)]
+    outlines: Option<Outlines>,
+    /// Preserve covered geometry for editing an SVG.
+    #[arg(long)]
+    keep_hidden: bool,
+    /// Preserve exact WebP colors instead of using quality 90. Requires .webp output.
+    #[arg(long)]
+    lossless: bool,
+    /// Destination .svg, .png or .webp file.
     #[arg(short, long)]
     output: PathBuf,
     /// Write JSON canvas dimensions and crop origin for fixed-canvas reconstruction.
@@ -43,10 +58,10 @@ struct Arguments {
     /// Override scene background; transparent is the default without a scene color.
     #[arg(long, value_enum)]
     background: Option<Background>,
-    /// Use scale-aware borders (default), overriding a reference scene.
+    /// Select Goodsell with adaptive borders, overriding a reference scene.
     #[arg(long, conflicts_with = "reference_outlines")]
     adaptive_outlines: bool,
-    /// Use the original outline kernels instead of adaptive borders.
+    /// Select Goodsell with the original outline kernels.
     #[arg(long)]
     reference_outlines: bool,
 }
@@ -56,6 +71,59 @@ enum Background {
     Transparent,
     White,
     Black,
+}
+
+#[derive(Clone, Copy, ValueEnum, PartialEq)]
+enum Style {
+    Vector,
+    Goodsell,
+}
+
+impl Arguments {
+    fn rendering(&self) -> Result<(RenderStyle, bool), Error> {
+        let svg = match self
+            .output
+            .extension()
+            .and_then(|x| x.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("png" | "svg") if self.lossless => {
+                return Err(Error::Settings("--lossless requires WebP output".into()));
+            }
+            Some("svg") => true,
+            Some("png" | "webp") => false,
+            _ => {
+                return Err(Error::Settings(
+                    "output filename must end in .svg, .png or .webp".into(),
+                ));
+            }
+        };
+        let raster_flags = self.reference_outlines || self.adaptive_outlines;
+        if raster_flags && self.style == Some(Style::Vector) {
+            return Err(Error::Settings(
+                "adaptive and reference outline flags require --style goodsell".into(),
+            ));
+        }
+        if self.keep_hidden && !svg {
+            return Err(Error::Settings("--keep-hidden requires SVG output".into()));
+        }
+        let style = if raster_flags || self.style == Some(Style::Goodsell) {
+            if svg || self.lighting.is_some() || self.outlines.is_some() {
+                return Err(Error::Settings(
+                    "SVG output, --lighting and --outlines require --style vector".into(),
+                ));
+            }
+            RenderStyle::Goodsell
+        } else {
+            RenderStyle::Vector(VectorOptions {
+                lighting: self.lighting.unwrap_or_default(),
+                outlines: self.outlines.unwrap_or_default(),
+                keep_hidden: self.keep_hidden,
+            })
+        };
+        Ok((style, svg))
+    }
 }
 
 pub fn run() -> Result<(), Error> {
@@ -73,6 +141,7 @@ pub fn run() -> Result<(), Error> {
         }
         protect_input(metadata, &arguments.output)?;
     }
+    let (style, svg) = arguments.rendering()?;
     let mut settings = match &arguments.scene {
         Some(path) => {
             let text = fs::read_to_string(path).map_err(|source| Error::Io {
@@ -121,8 +190,22 @@ pub fn run() -> Result<(), Error> {
     for diagnostic in &scene.diagnostics {
         eprintln!("illustrate: {diagnostic}");
     }
-    let (image, crop_origin) = oxillustrate::render_with_bounds(&scene)?;
-    image.save(&arguments.output)?;
+    let ([width, height], crop_origin) = match style {
+        RenderStyle::Vector(options) if svg => {
+            let drawing = oxillustrate::render_svg(&scene, options)?;
+            drawing.save(&arguments.output)?;
+            (drawing.dimensions(), drawing.crop_origin())
+        }
+        _ => {
+            let (image, origin) = style.render_with_bounds(&scene)?;
+            if arguments.lossless {
+                image.save_webp_lossless(&arguments.output)?;
+            } else {
+                image.save(&arguments.output)?;
+            }
+            ([image.width, image.height], origin)
+        }
+    };
     if let Some(path) = &arguments.metadata {
         let metadata = serde_json::json!({
             "canvas": [scene.width, scene.height],
@@ -133,14 +216,16 @@ pub fn run() -> Result<(), Error> {
             source,
         })?;
     }
-    eprintln!(
-        "illustrate: {} x {} pixels at {} dpi; print size {:.2} x {:.2} inches",
-        image.width,
-        image.height,
-        image.dpi,
-        f64::from(image.width) / f64::from(image.dpi),
-        f64::from(image.height) / f64::from(image.dpi)
-    );
+    if svg {
+        eprintln!("illustrate: {width} x {height} SVG units");
+    } else {
+        eprintln!(
+            "illustrate: {width} x {height} pixels at {} dpi; print size {:.2} x {:.2} inches",
+            scene.dpi,
+            f64::from(width) / f64::from(scene.dpi),
+            f64::from(height) / f64::from(scene.dpi)
+        );
+    }
     Ok(())
 }
 

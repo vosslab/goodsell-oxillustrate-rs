@@ -25,10 +25,11 @@ pub struct RenderedImage {
 enum Format {
     Png,
     WebP,
+    LosslessWebP,
 }
 
 impl RenderedImage {
-    /// Save as PNG or lossless WebP according to the case-insensitive filename extension.
+    /// Save as PNG or quality-90 WebP according to the case-insensitive filename extension.
     ///
     /// # Errors
     /// Returns `Error::Settings` for an unsupported extension, or the errors from `save_png`.
@@ -48,12 +49,17 @@ impl RenderedImage {
         }
     }
 
-    /// Encode lossless WebP, preserving alpha and atomically replacing the destination.
+    /// Encode quality-90 WebP, preserving alpha and atomically replacing the destination.
     ///
     /// # Errors
     /// Returns the same validation, I/O, and encoding error categories as `save_png`.
     pub fn save_webp(&self, path: impl AsRef<Path>) -> Result<(), Error> {
         self.save_format(path.as_ref(), Format::WebP)
+    }
+
+    /// Save WebP with exact RGB and alpha bytes, including invisible pixels.
+    pub fn save_webp_lossless(&self, path: impl AsRef<Path>) -> Result<(), Error> {
+        self.save_format(path.as_ref(), Format::LosslessWebP)
     }
 
     /// Encode PNG to a sibling temporary file, then atomically replace the destination.
@@ -85,9 +91,6 @@ impl RenderedImage {
                 "image dimensions must match the RGB/alpha byte counts and pixel budget".into(),
             ));
         }
-        let file_name = path
-            .file_name()
-            .ok_or_else(|| Error::Settings("image output must name a file".into()))?;
         let mut rgba = Vec::new();
         let (bytes, color) = if let Some(alpha) = &self.alpha {
             let count = alpha.len().checked_mul(4).ok_or(Error::Allocation {
@@ -107,78 +110,137 @@ impl RenderedImage {
         } else {
             (self.pixels.as_slice(), ExtendedColorType::Rgb8)
         };
-        static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-        let io_error = |source| Error::Io {
-            path: path.to_owned(),
-            source,
-        };
-        for _ in 0..16 {
-            let mut temp_name = file_name.to_os_string();
-            temp_name.push(format!(
-                ".{}.{}.tmp",
-                std::process::id(),
-                NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-            ));
-            let temporary = path.with_file_name(temp_name);
-            let mut file = match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)
-            {
-                Ok(file) => file,
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(io_error(error)),
-            };
-            let result = (|| {
-                match format {
-                    Format::Png => {
-                        let mut encoder = png::Encoder::new(&mut file, self.width, self.height);
-                        encoder.set_color(if self.alpha.is_some() {
-                            png::ColorType::Rgba
-                        } else {
-                            png::ColorType::Rgb
-                        });
-                        encoder.set_depth(png::BitDepth::Eight);
-                        encoder.set_pixel_dims(Some(png::PixelDimensions {
-                            xppu: density,
-                            yppu: density,
-                            unit: png::Unit::Meter,
-                        }));
-                        encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
-                        let mut writer = encoder
-                            .write_header()
-                            .map_err(|error| Error::Image(Box::new(error)))?;
-                        writer
-                            .write_image_data(bytes)
-                            .map_err(|error| Error::Image(Box::new(error)))?;
-                        writer
-                            .finish()
-                            .map_err(|error| Error::Image(Box::new(error)))?;
-                    }
-                    Format::WebP => {
-                        let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut file);
-                        encoder
-                            .set_exif_metadata(resolution_exif(self.dpi))
-                            .map_err(|error| Error::Image(Box::new(error)))?;
-                        encoder
-                            .write_image(bytes, self.width, self.height, color)
-                            .map_err(|error| Error::Image(Box::new(error)))?;
-                    }
+        write_atomic(path, |mut file| {
+            match format {
+                Format::Png => {
+                    let mut encoder = png::Encoder::new(&mut file, self.width, self.height);
+                    encoder.set_color(if self.alpha.is_some() {
+                        png::ColorType::Rgba
+                    } else {
+                        png::ColorType::Rgb
+                    });
+                    encoder.set_depth(png::BitDepth::Eight);
+                    encoder.set_pixel_dims(Some(png::PixelDimensions {
+                        xppu: density,
+                        yppu: density,
+                        unit: png::Unit::Meter,
+                    }));
+                    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+                    let mut writer = encoder
+                        .write_header()
+                        .map_err(|error| Error::Image(Box::new(error)))?;
+                    writer
+                        .write_image_data(bytes)
+                        .map_err(|error| Error::Image(Box::new(error)))?;
+                    writer
+                        .finish()
+                        .map_err(|error| Error::Image(Box::new(error)))?;
                 }
-                file.flush().map_err(io_error)?;
-                drop(file);
-                fs::rename(&temporary, path).map_err(io_error)
-            })();
-            if result.is_err() {
-                let _ = fs::remove_file(&temporary);
+                Format::WebP => {
+                    if self.width > 16383 || self.height > 16383 {
+                        return Err(Error::Image(
+                            "WebP dimensions cannot exceed 16383 pixels".into(),
+                        ));
+                    }
+                    let layout = if self.alpha.is_some() {
+                        webp::PixelLayout::Rgba
+                    } else {
+                        webp::PixelLayout::Rgb
+                    };
+                    let encoded = webp::Encoder::new(bytes, layout, self.width, self.height)
+                        .encode_simple(false, 90.0)
+                        .map_err(|error| {
+                            Error::Image(format!("WebP encoding failed: {error:?}").into())
+                        })?;
+                    self.write_webp_with_dpi(file, &encoded)
+                        .map_err(|source| Error::Io {
+                            path: path.to_owned(),
+                            source,
+                        })?;
+                }
+                Format::LosslessWebP => {
+                    let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut file);
+                    encoder
+                        .set_exif_metadata(resolution_exif(self.dpi))
+                        .map_err(|error| Error::Image(Box::new(error)))?;
+                    encoder
+                        .write_image(bytes, self.width, self.height, color)
+                        .map_err(|error| Error::Image(Box::new(error)))?;
+                }
             }
-            return result;
-        }
-        Err(io_error(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "temporary image name collisions; remove stale sibling .tmp files and retry",
-        )))
+            Ok(())
+        })
     }
+    // libwebp emits a simple VP8 frame for opaque images or VP8X + ALPH + VP8
+    // for transparency. Preserve the compressed chunks and add the EXIF flag.
+    fn write_webp_with_dpi(&self, file: &mut fs::File, encoded: &[u8]) -> std::io::Result<()> {
+        let (flags, chunks) = match encoded.get(12..16) {
+            Some(b"VP8 ") => (0, &encoded[12..]),
+            Some(b"VP8X") if encoded.len() >= 30 => (encoded[20], &encoded[30..]),
+            _ => return Err(std::io::Error::other("unexpected WebP encoder output")),
+        };
+        let exif = resolution_exif(self.dpi);
+        // RIFF size includes WEBP, the 18-byte VP8X chunk and the even-sized TIFF payload.
+        let size = 4 + 18 + chunks.len() + 8 + exif.len();
+        file.write_all(b"RIFF")?;
+        file.write_all(&(size as u32).to_le_bytes())?;
+        file.write_all(b"WEBPVP8X")?;
+        file.write_all(&10_u32.to_le_bytes())?;
+        file.write_all(&[flags | 0x08, 0, 0, 0])?;
+        for dimension in [self.width, self.height] {
+            file.write_all(&(dimension - 1).to_le_bytes()[..3])?;
+        }
+        file.write_all(chunks)?;
+        file.write_all(b"EXIF")?;
+        file.write_all(&(exif.len() as u32).to_le_bytes())?;
+        file.write_all(&exif)
+    }
+}
+
+pub(crate) fn write_atomic(
+    path: &Path,
+    encode: impl FnOnce(&mut fs::File) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| Error::Settings("image output must name a file".into()))?;
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let io_error = |source| Error::Io {
+        path: path.to_owned(),
+        source,
+    };
+    for _ in 0..16 {
+        let mut temp_name = file_name.to_os_string();
+        temp_name.push(format!(
+            ".{}.{}.tmp",
+            std::process::id(),
+            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+        ));
+        let temporary = path.with_file_name(temp_name);
+        let mut file = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(io_error(error)),
+        };
+        let result = (|| {
+            encode(&mut file)?;
+            file.flush().map_err(io_error)?;
+            drop(file);
+            fs::rename(&temporary, path).map_err(io_error)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        return result;
+    }
+    Err(io_error(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "temporary image name collisions; remove stale sibling .tmp files and retry",
+    )))
 }
 
 fn resolution_exif(dpi: u32) -> Vec<u8> {

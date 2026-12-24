@@ -1,6 +1,6 @@
 //! Local occlusion in projected sphere coordinates, independent of SVG markup.
 
-use oxillustrate::Sphere;
+use crate::Sphere;
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_4;
 
@@ -75,15 +75,24 @@ impl Candidate {
     }
 }
 
+#[cfg(test)]
+pub(super) fn contacts(spheres: &[&Sphere]) -> Vec<Contact> {
+    contacts_for(spheres, &vec![true; spheres.len()])
+}
+
 /// Input is sorted back to front. Visit the front first so the spatial
 /// index only contains potential casters. The longest possible interaction
 /// is two radii plus one radius of falloff, so adjacent cells suffice.
-pub(super) fn contacts(spheres: &[&Sphere]) -> Vec<Contact> {
+pub(super) fn contacts_for(spheres: &[&Sphere], visible: &[bool]) -> Vec<Contact> {
     let mut result = vec![Contact::default(); spheres.len()];
     let mut cells: HashMap<[i64; 3], Vec<&Sphere>> = HashMap::new();
     let span = spheres.iter().map(|s| s.radius).fold(0.0, f64::max) * 3.0;
     for (i, &sphere) in spheres.iter().enumerate().rev() {
         let cell = sphere.center.map(|v| (v / span).floor() as i64);
+        if !visible[i] {
+            cells.entry(cell).or_default().push(sphere);
+            continue;
+        }
         let [row, col, z] = cell;
         let mut best = Candidate::default();
         for r in row.saturating_sub(1)..=row.saturating_add(1) {

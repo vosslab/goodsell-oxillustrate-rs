@@ -1,6 +1,6 @@
 //! Projected chain boundaries. Resolve the underlying owner along each rim
 //! before the next foreground fill hides it.
-use oxillustrate::Sphere;
+use crate::Sphere;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write;

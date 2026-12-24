@@ -2,7 +2,16 @@
 
 ## 2026-12-23
 
+- Default WebP exports and comparison previews to quality 90. Preserve alpha and DPI.
+  Use `--lossless` or `RenderedImage::save_webp_lossless` for exact colors.
+
 ### Additions and New Features
+
+- Promote vector rendering into the CLI and Rust library. SVG, PNG and WebP now share
+  one vector drawing by default. Use `--style goodsell` for the previous bitmap renderer.
+  Replace the standalone SVG example with direct `illustrate -o figure.svg` output.
+- Refresh classroom figures and publish [gallery comparisons](COMPARISON.md#eight-gallery-structures)
+  with export times, peak memory and file sizes. Skip shading fully covered fills.
 
 - Thin adaptive raster borders on small projections and refresh the 320-pixel comparisons.
   Make the comparison scripts executable and document the local SVG source for XML validation.
@@ -33,7 +42,7 @@
   Pin bundled scenes with explicit kernels and fidelity checks to reference mode.
   Use `--adaptive-outlines` to override those scenes. Rust callers using exhaustive
   `OutlineSettings` literals should add `adaptive: true` for the new default.
-- Add a geometry-only [SVG example](../examples/protein_svg.rs) and compare both raster
+- Add a geometry-only [SVG example](../src/vector.rs) and compare both raster
   styles with SVG for lysozyme and GroEL/GroES at two scales in [USAGE.md](USAGE.md).
 
 ### Decisions and Failures

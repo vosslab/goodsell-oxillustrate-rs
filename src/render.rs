@@ -19,6 +19,43 @@ pub fn render(scene: &Scene) -> Result<RenderedImage, Error> {
 /// # Errors
 /// Returns the same raster and allocation errors as [`render`].
 pub fn render_with_bounds(scene: &Scene) -> Result<(RenderedImage, [u32; 2]), Error> {
+    RenderStyle::default().render_with_bounds(scene)
+}
+
+/// Choice of rendering method, independent of raster file encoding.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RenderStyle {
+    /// Editable projected geometry, also used for vector-style bitmaps.
+    Vector(crate::VectorOptions),
+    /// Per-pixel sphere depth, shading and outline passes.
+    Goodsell,
+}
+
+impl Default for RenderStyle {
+    fn default() -> Self {
+        Self::Vector(crate::VectorOptions::default())
+    }
+}
+
+impl RenderStyle {
+    /// Render a trimmed bitmap and its [left, top] offset within the scene canvas.
+    pub fn render_with_bounds(self, scene: &Scene) -> Result<(RenderedImage, [u32; 2]), Error> {
+        match self {
+            Self::Goodsell => render_goodsell(scene),
+            Self::Vector(options) => {
+                let document = crate::render_svg(scene, options)?;
+                Ok((document.rasterize()?, document.origin))
+            }
+        }
+    }
+
+    /// Render a trimmed bitmap in this style.
+    pub fn render(self, scene: &Scene) -> Result<RenderedImage, Error> {
+        self.render_with_bounds(scene).map(|(image, _)| image)
+    }
+}
+
+fn render_goodsell(scene: &Scene) -> Result<(RenderedImage, [u32; 2]), Error> {
     let buffer = raster::rasterize(scene)?;
     let allocation_error = || Error::Allocation {
         width: scene.width,

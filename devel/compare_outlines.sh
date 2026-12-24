@@ -3,7 +3,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-cargo build --release --locked --bin illustrate --example protein_svg
+cargo build --release --locked --bin illustrate
 out=target/outline_comparison
 mkdir -p "$out"
 

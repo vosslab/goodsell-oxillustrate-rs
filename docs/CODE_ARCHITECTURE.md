@@ -12,7 +12,9 @@ and error types; dependency-specific parser objects remain private.
 local PDB / mmCIF / PDBML (+ gzip)
   -> load_structure -> Structure
   -> prepare_scene + SceneSettings -> Scene
-  -> render + coverage trim -> RenderedImage -> save (PNG / WebP)
+  -> Vector (default) -> SvgDocument -> save (SVG)
+                                   -> rasterize with resvg -> RenderedImage -> PNG / WebP
+  -> Goodsell -> depth + shading + outline passes -> RenderedImage -> PNG / WebP
 ```
 
 [src/command_line.rs](../src/command_line.rs) reads JSON, applies explicit flag overrides, protects
@@ -32,12 +34,14 @@ input paths, prints scene diagnostics, and invokes the same library operations u
 | [src/assembly.rs](../src/assembly.rs) | Model selection and bounded assembly-expression expansion |
 | [src/settings.rs](../src/settings.rs) | JSON types, defaults, and numeric validation |
 | [src/scene_preparation.rs](../src/scene_preparation.rs) | Alternate selection, appearance, assembly copies, camera, and spheres |
+| [src/vector.rs](../src/vector.rs) | Projected circles, chain boundaries, shading and visibility |
+| [src/svg_document.rs](../src/svg_document.rs) | Editable SVG, viewBox origin and native rasterization |
 | [src/raster.rs](../src/raster.rs) | Source-compatible sphere depth and winning-atom rasterization |
 | [src/shading.rs](../src/shading.rs) | Conical shadow sampling and depth fog |
 | [src/outlines.rs](../src/outlines.rs) | Independent contour, subunit, and residue opacity passes |
 | [src/pdb_download.rs](../src/pdb_download.rs) | Validated RCSB accession, bounded synchronous HTTPS, owned mmCIF parsing |
 | [src/render.rs](../src/render.rs) | RGB/alpha composition and coverage-based content trimming |
-| [src/rendered_image.rs](../src/rendered_image.rs) | PNG/lossless WebP encoding, DPI metadata, and atomic replacement |
+| [src/rendered_image.rs](../src/rendered_image.rs) | PNG and WebP (quality 90 or lossless) encoding, DPI metadata, and atomic replacement |
 
 ## Contracts and corrections
 
@@ -45,8 +49,8 @@ Source coordinates use x=row/down, y=column/right, and z=toward viewer. Assembly
 rightmost first; author and label identifiers remain distinct. Scene preparation converts molecular
 Angstrom coordinates and radii to image pixels before rendering.
 DPI travels with settings, scene, and the owned image; it describes print size without changing
-projection or resampling. Trimming follows composition, includes atom and outline coverage, and
-copies pixels with three pixels of available padding. Diagnostic probes keep a fixed full canvas.
+projection or resampling. Vector output computes bounds from projected geometry before culling.
+Goodsell trims after composition. Both retain up to three pixels of padding. Diagnostic probes keep a fixed full canvas.
 
 [REFERENCE_SPEC.md](REFERENCE_SPEC.md) records source equations. Native D1 initializes undefined
 source scratch/background state and handles flat-depth fog. D3 uses physical radius plus one

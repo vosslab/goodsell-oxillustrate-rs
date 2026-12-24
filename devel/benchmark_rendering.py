@@ -41,7 +41,7 @@ def main() -> None:
 		settings = case / 'settings.json'
 		settings.write_text(json.dumps({'width': 800, 'height': 800, 'assembly': assembly}) + '\n')
 		# ASVS 1.2.5: paths remain argument-vector values, never shell source.
-		command = [str(root / 'target/release/illustrate'), str(input_path), '--scene',
+		command = [str(root / 'target/release/illustrate'), str(input_path), '--style', 'goodsell', '--scene',
 			str(settings), '--output', str(case / 'image.png')]
 		if assembly is not None:
 			command.extend(['--assembly', assembly])

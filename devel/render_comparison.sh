@@ -20,7 +20,7 @@ settings['framing'] = {'scale': 3}
 (folder / 'same_scale.json').write_text(json.dumps(settings))
 PY
 for id in 2LYZ 1JJ2; do
-	target/release/illustrate "$out/$id.cif" --scene "$out/same_scale.json" -o "$out/$id-scale.png"
+	target/release/illustrate --style goodsell "$out/$id.cif" --scene "$out/same_scale.json" -o "$out/$id-scale.png"
 done
 magick "$out"/{2LYZ,1JJ2}-scale.png -background none -gravity center -bordercolor none \
 	-border 12x0 +append -quality 90 "$images/molecules_same_scale.webp"

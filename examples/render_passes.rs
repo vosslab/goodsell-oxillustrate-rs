@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scene = prepare_scene(&structure, &settings)?;
     let prepared = start.elapsed().as_secs_f64();
     let render_start = Instant::now();
-    let rendered = render(&scene)?;
+    let rendered = RenderStyle::Goodsell.render(&scene)?;
     let render_seconds = render_start.elapsed().as_secs_f64();
     let raster_start = Instant::now();
     let buffer = raster::rasterize(&scene)?;

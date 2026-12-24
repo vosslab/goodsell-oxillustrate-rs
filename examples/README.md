@@ -25,11 +25,11 @@ public renderer. Raw depth and pass images therefore share pixel coordinates wit
 The [gallery/](gallery/) scene files reproduce the eight examples in
 [docs/GALLERY.md](../docs/GALLERY.md). They select poster-inspired colors, views, and assemblies.
 Run [devel/render_gallery.sh](../devel/render_gallery.sh) from the repository to refresh the
-native lossless documentation WebPs with alpha. No image converter is required.
+transparent documentation previews with ImageMagick 7.
 
 [cowpea_capsid.json](cowpea_capsid.json) selects assembly 1 of PDB 1CWP with a smaller contour
 neighborhood for a lightly outlined whole-capsid image. The nucleosome, GroEL/GroES, and
-rhinovirus gallery scenes use the same contour setting. Other rendering defaults are unchanged.
+rhinovirus gallery scenes use the same contour setting. These kernels apply only with `--style goodsell`.
 
 Scenes inherit 300 dpi and automatic content trimming with three pixels of padding. Use
 `--dpi 600` to change print metadata. Add page margins in your publishing application.

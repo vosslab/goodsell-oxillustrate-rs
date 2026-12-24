@@ -8,6 +8,15 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-23: Base checks on product needs. Avoid arbitrary thresholds, exhaustive matrices,
+  exact comparisons and version gates unless compatibility or correctness depends on them.
+
+- 2026-12-23: Use WebP quality 90 across the repo to keep file sizes down. Make lossless
+  WebP an explicit option.
+
+- 2026-12-23: Prefer the SVG look by default for editable SVG and bitmap exports. Keep
+  Goodsell selectable and compare both styles on all eight gallery examples first.
+
 - 2026-12-23: Thin the heavy black borders on the 320-pixel 50S raster figure.
 
 - 2026-12-23: Write the README for instructors who want to make striking protein images.

@@ -9,7 +9,7 @@ See [lysozyme beside the 50S subunit](COMPARISON.md) at a shared scale and compa
 Colors identify chains or molecular components, as described below. Water and hydrogen are hidden.
 The renderer trims unused canvas space, leaving three pixels of padding. Native exports default
 to 300 dpi; change this with `--dpi`. Add any page margins afterward.
-Use the commands to generate print images; the previews here are native lossless WebPs with alpha.
+Use the commands to generate print images; the previews here use the default vector style with transparent WebP backgrounds.
 
 Follow [INSTALL.md](INSTALL.md) once, then run commands from the repository root. Create an
 output folder before rendering:
@@ -133,13 +133,13 @@ light or dark pages and slides. Choose native WebP simply by changing the output
 
 Use `--width` and `--height` for a different image size. More options and scene-file guidance
 are in [USAGE.md](USAGE.md).
-The nucleosome, GroEL/GroES, and rhinovirus scenes use a smaller contour neighborhood
-(`"outlines": {"adaptive": false, "kernel": 3}`) to preserve their original rendering.
-Pass `--adaptive-outlines` to use the new default with these scenes.
+Change `.png` to `.svg` for an editable version. Use `--style goodsell` for the
+[other rendering style](COMPARISON.md#eight-gallery-structures). The nucleosome,
+GroEL/GroES and rhinovirus scenes specify reference kernels for Goodsell only.
+Pass `--adaptive-outlines` to select Goodsell with adaptive borders instead.
 
 To refresh all gallery images, run [devel/render_gallery.sh](../devel/render_gallery.sh).
-The refresh helper uses the native downloader and renderer to write lossless WebPs with alpha
-directly. It requires no image converter. Use the individual PNG commands for print exports.
+The refresh helper writes quality-90 WebP previews directly. Use the individual PNG commands for print exports.
 
 ## Credits
 

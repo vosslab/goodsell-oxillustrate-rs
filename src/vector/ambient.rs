@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use oxillustrate::Sphere;
+use crate::Sphere;
 
 /// Directions in `[row, column, depth]` order across the visible hemisphere.
 /// The center is sampled once and the ring samples cover local cavities without
@@ -41,7 +41,7 @@ const POLE_OFFSET: f64 = 0.01;
 /// A global maximum-radius grid avoids an all-pairs search. Rays reach four
 /// receiver radii, which admits separated but local occluders. The one-cell
 /// neighborhood is sufficient because cells span five maximum radii.
-pub(super) fn exposure(spheres: &[&Sphere]) -> Vec<f64> {
+pub(super) fn exposure_for(spheres: &[&Sphere], visible: &[bool]) -> Vec<f64> {
     if spheres.is_empty() {
         return Vec::new();
     }
@@ -62,6 +62,9 @@ pub(super) fn exposure(spheres: &[&Sphere]) -> Vec<f64> {
         .iter()
         .enumerate()
         .map(|(receiver_index, receiver)| {
+            if !visible[receiver_index] {
+                return 1.0;
+            }
             let mut origin = receiver.center;
             origin[2] += receiver.radius * (1.0 + POLE_OFFSET);
             let reach = 4.0 * receiver.radius;
@@ -153,6 +156,10 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn exposure(spheres: &[&Sphere]) -> Vec<f64> {
+        exposure_for(spheres, &vec![true; spheres.len()])
+    }
 
     fn sphere(row: f64, column: f64, depth: f64) -> Sphere {
         Sphere {

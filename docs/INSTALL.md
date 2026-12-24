@@ -6,6 +6,7 @@ Run the following commands from a source checkout containing [Cargo.toml](../Car
 ## Requirements
 
 - Rust 1.99.1 or newer, with Cargo; the crate uses Rust edition 2024.
+- A C compiler to build the bundled libwebp encoder.
 - Network access for the first dependency download, unless Cargo already has the locked crates.
 - A local PDB, PDBx/mmCIF, or PDBML XML file, or internet access to use `--pdb ID`.
   Gzip input is supported. Downloads use verified HTTPS directly from Rust; no `curl` is needed.
@@ -28,7 +29,7 @@ no global installation is required. The library is available to Cargo builds as 
 ./target/release/illustrate --help
 ```
 
-Successful help output identifies local input or `--pdb ID`, and the `--output` PNG/WebP path.
+Successful help output identifies local input or `--pdb ID`, and the `--output` SVG, PNG or WebP path.
 For a complete render, follow [USAGE.md](USAGE.md).
 
 ## Developer checks

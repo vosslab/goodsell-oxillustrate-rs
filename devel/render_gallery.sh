@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the poster-inspired gallery as native lossless WebPs with alpha.
+# Rebuild the poster-inspired gallery as quality-90 WebP previews with alpha.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

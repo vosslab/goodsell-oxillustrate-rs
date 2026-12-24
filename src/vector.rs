@@ -1,59 +1,41 @@
-//! Experimental geometry-only SVG export.
-//!
-//! Usage: `cargo run --example protein_svg -- [OPTIONS] INPUT SETTINGS > protein.svg`
-//! The SVG is a depth-ordered collection of atom circles. It deliberately does not use the
-//! raster outline, shading, or shadow passes, whose calculations are defined per output pixel.
-
-#[path = "protein_svg/ambient.rs"]
+//! Projected atom illustration shared by SVG, PNG and WebP.
 mod ambient;
-#[path = "protein_svg/boundaries.rs"]
 mod boundaries;
-#[path = "protein_svg/contact.rs"]
 mod contact;
-#[path = "protein_svg/visibility.rs"]
 mod visibility;
+
+use crate::{Error, Scene, Sphere, SvgDocument};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::io::Write;
-use std::path::PathBuf;
-
-use clap::Parser;
-use oxillustrate::{Scene, SceneSettings, Sphere, load_structure, prepare_scene};
 
 const PADDING: f64 = 3.0;
 const RIM_DARKENING: f64 = 0.16;
 const CONTACT_DARKENING: f64 = 0.26;
 
-#[derive(Parser)]
-#[command(about = "Write an editable molecular SVG to standard output")]
-struct Arguments {
-    input: PathBuf,
-    settings: PathBuf,
-    #[command(flatten)]
-    options: Options,
+/// Appearance of projected atoms in vector-style output.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VectorOptions {
+    /// Shading applied to each visible atom.
+    pub lighting: Lighting,
+    /// Which silhouettes and interior lines to draw.
+    pub outlines: Outlines,
+    /// Retain fully occluded geometry for editing.
+    pub keep_hidden: bool,
 }
 
-#[derive(Clone, Copy, clap::Args)]
-struct Options {
-    #[arg(long, value_enum, default_value_t = Lighting::Ambient)]
-    lighting: Lighting,
-    #[arg(long, value_enum, default_value_t = Outlines::Hierarchical)]
-    outlines: Outlines,
-    /// Retain covered disks for editing and comparison.
-    #[arg(long)]
-    keep_hidden: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
-enum Outlines {
+#[derive(Clone, Copy, Debug, Default, PartialEq, clap::ValueEnum)]
+/// Line treatment for projected spheres.
+pub enum Outlines {
     /// Recessed black disks only.
     Depth,
     /// Emphasize the silhouette and chain boundaries over internal detail.
+    #[default]
     Hierarchical,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
-enum Lighting {
+#[derive(Clone, Copy, Debug, Default, PartialEq, clap::ValueEnum)]
+/// Vector lighting model.
+pub enum Lighting {
     /// Depth tint only.
     Flat,
     /// Uniform illumination from the upper left.
@@ -61,6 +43,7 @@ enum Lighting {
     /// Shade overlapping atoms according to local 3D geometry.
     Contact,
     /// Combine contact shadows with local hemisphere exposure.
+    #[default]
     Ambient,
 }
 
@@ -212,12 +195,14 @@ fn paint_id(color: [u8; 3], shadow: contact::Contact) -> String {
 fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
     render_svg(
         scene,
-        Options {
+        VectorOptions {
             lighting,
             outlines: Outlines::Depth,
             keep_hidden: true,
         },
     )
+    .map(|doc| doc.xml)
+    .map_err(|e| e.to_string())
 }
 
 fn paint_layers(
@@ -246,11 +231,16 @@ fn paint_layers(
     layers
 }
 
-fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
+/// Build a self-contained, editable SVG. Uses the same drawing as vector-style PNG/WebP.
+///
+/// # Errors
+/// Rejects invalid geometry or a scene without visible atoms.
+pub fn render_svg(scene: &Scene, options: VectorOptions) -> Result<SvgDocument, Error> {
+    crate::raster::validate(scene)?;
     let lighting = options.lighting;
     let spheres = visible_spheres(scene);
     if spheres.is_empty() {
-        return Err("scene has no visible spheres".into());
+        return Err(Error::EmptyScene);
     }
     let hierarchical = options.outlines == Outlines::Hierarchical;
     let width = border(scene);
@@ -292,7 +282,7 @@ fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
         .filter_map(|(layer, keep)| keep.then_some(layer))
         .collect();
     if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
-        return Err("visible spheres lie outside the canvas".into());
+        return Err(Error::EmptyScene);
     }
     let back = spheres[0].center[2];
     let front = spheres[spheres.len() - 1].center[2];
@@ -304,8 +294,15 @@ fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
     )
     .expect("writing to String cannot fail");
     writeln!(output, "  <desc>Orthographic projection at {:.4} SVG units per Angstrom. Outlines and shading illustrate projected geometry.</desc>", scene.pixels_per_angstrom).unwrap();
+    // Hidden atoms still cast shadows. Only skip shading their own omitted fills.
+    let mut visible = vec![false; spheres.len()];
+    for &(index, extra) in &retained {
+        if extra == 0.0 {
+            visible[index] = true;
+        }
+    }
     let exposure = if lighting == Lighting::Ambient && scene.shadows.enabled {
-        ambient::exposure(&spheres)
+        ambient::exposure_for(&spheres, &visible)
     } else {
         vec![1.0; spheres.len()]
     };
@@ -317,7 +314,7 @@ fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
     let shaded =
         lighting != Lighting::Flat && scene.shadows.enabled && scene.shadows.brightness_floor < 1.0;
     let contacts = if shaded && matches!(lighting, Lighting::Contact | Lighting::Ambient) {
-        contact::contacts(&spheres)
+        contact::contacts_for(&spheres, &visible)
     } else {
         vec![contact::Contact::default(); spheres.len()]
     };
@@ -388,7 +385,14 @@ fn render_svg(scene: &Scene, options: Options) -> Result<String, String> {
         output.push_str("  </g>\n");
     }
     output.push_str("  </g>\n</svg>\n");
-    Ok(output)
+    Ok(SvgDocument {
+        xml: output,
+        origin: [bounds.left as u32, bounds.top as u32],
+        width: bounds.width() as u32,
+        height: bounds.height() as u32,
+        dpi: scene.dpi,
+        transparent: scene.background.is_none(),
+    })
 }
 
 fn circle(output: &mut String, sphere: &Sphere, radius: f64, fill: &str) {
@@ -400,21 +404,10 @@ fn circle(output: &mut String, sphere: &Sphere, radius: f64, fill: &str) {
     .expect("writing to String cannot fail");
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Arguments::parse();
-    let settings: SceneSettings = serde_json::from_slice(&std::fs::read(args.settings)?)?;
-    let structure = load_structure(args.input)?;
-    let scene = prepare_scene(&structure, &settings)?;
-    let mut stdout = std::io::BufWriter::new(std::io::stdout().lock());
-    stdout.write_all(render_svg(&scene, args.options)?.as_bytes())?;
-    stdout.flush()?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxillustrate::{FogSettings, OutlineSettings, ShadowSettings};
+    use crate::{FogSettings, OutlineSettings, ShadowSettings};
 
     fn scene(spheres: Vec<Sphere>) -> Scene {
         Scene {
@@ -449,21 +442,21 @@ mod tests {
 
     #[test]
     fn default_export_respects_outline_switches_and_keeps_chain_order() {
-        let options = Arguments::parse_from(["protein_svg", "in.cif", "scene.json"]).options;
+        let options = VectorOptions::default();
         let mut scene = scene(vec![
             sphere(20.0, 20.0, -12.0, [1.0; 3]),
             sphere(20.0, 25.0, -5.0, [1.0; 3]),
         ]);
         scene.spheres[1].chain_id = 3;
-        let drawing = render_svg(&scene, options).unwrap();
+        let drawing = render_svg(&scene, options).unwrap().xml;
         assert!(drawing.contains("<path"));
         assert!(drawing.find("chain-0 copy-0").unwrap() < drawing.find("chain-3 copy-0").unwrap());
         scene.outlines.subunit_enabled = false;
-        let contours = render_svg(&scene, options).unwrap();
+        let contours = render_svg(&scene, options).unwrap().xml;
         assert!(!contours.contains("<path"));
         assert!(contours.contains("#000"));
         scene.outlines.contour_enabled = false;
-        assert!(!render_svg(&scene, options).unwrap().contains("#000"));
+        assert!(!render_svg(&scene, options).unwrap().xml.contains("#000"));
     }
 
     #[test]
@@ -522,8 +515,7 @@ mod tests {
         let front_fill = |image: &str| {
             image
                 .lines()
-                .filter(|line| line.contains("<circle"))
-                .next_back()
+                .rfind(|line| line.contains("<circle"))
                 .unwrap()
                 .to_owned()
         };

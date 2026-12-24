@@ -41,9 +41,18 @@ mkdir -p output
   --output output/hemoglobin.png
 ```
 
-Drag `output/hemoglobin.png` onto a slide. The transparent image measures 844 x 730 pixels.
+Drag `output/hemoglobin.png` onto a slide. The transparent image measures 850 x 736 pixels.
 The PDB ID `2hhb` selects the structure. The [scene file](examples/hemoglobin.json)
 sets the viewing angle and colors. Rendering requires no Python, GPU or molecular viewer.
+
+**Want to edit the figure?** Change the filename to `output/hemoglobin.svg`.
+The same drawing powers SVG, PNG and quality-90 WebP. Use SVG to edit the shapes and
+gradients, or PNG for a slide that should look the same in any viewer.
+
+```bash
+./target/release/illustrate --pdb 2hhb --scene examples/hemoglobin.json \
+  --output output/hemoglobin.svg
+```
 
 ## Pick a classroom question
 
@@ -92,15 +101,18 @@ Use `--assembly 1` when the entry defines that assembly and it matches your less
 
 ## Prepare slides and handouts
 
-- **Slides.** PNG and lossless WebP preserve transparency. Add `--background white` for
+- **Slides.** PNG and quality-90 WebP preserve transparency. Add `--background white` for
   a white page or `--background black` for a dark slide.
+- **Exact colors.** Use PNG or add `--lossless` to a WebP command.
 - **Print.** Increase the canvas size and check the final cropped dimensions. At 300 dpi,
   2400 output pixels span 8 inches. The tool reports the final size in inches.
 - **Scale comparisons.** Automatic fitting enlarges small proteins. See the
   [same-scale comparison](docs/COMPARISON.md) before placing two structures side by side.
 - **Editable diagrams.** [Open the lysozyme SVG](docs/screenshots/2lyz_ambient.svg) or
-  [export your own](docs/USAGE.md#experimental-svg-output). The experimental SVG example
-  uses editable circles and gradients. Overlaps and shadows can differ from PNG.
+  [export your own](docs/USAGE.md#vector-style-and-svg).
+- **Large complexes.** Add `--style goodsell` to PNG or WebP for broader areas of color
+  and softer shading. It used less memory on the complete rhinovirus capsid.
+  [Compare both styles](docs/COMPARISON.md#eight-gallery-structures).
 
 ```bash
 ./target/release/illustrate --pdb 1lmb --width 2400 --height 1800 --dpi 300 \
@@ -108,7 +120,7 @@ Use `--assembly 1` when the entry defines that assembly and it matches your less
 ```
 
 For more control, see [colors, angles and assemblies](docs/USAGE.md#scene-settings)
-and [raster versus SVG at three sizes](docs/COMPARISON.md). The tool produces static
+and [two rendering styles at three sizes](docs/COMPARISON.md). The tool produces static
 space-filling illustrations. For implementation details, see the
 [rendering method](docs/REFERENCE_SPEC.md) and [project layout](docs/FILE_STRUCTURE.md).
 

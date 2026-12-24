@@ -57,10 +57,15 @@ fn crop_origin_reconstructs_asymmetric_canvas_coverage_including_white_atoms() {
     second.center = [43.0, 34.0, -20.0];
     second.radius = 3.0;
     scene.spheres.push(second);
-    let (image, origin) = oxillustrate::render_with_bounds(&scene).unwrap();
+    let (image, origin) = oxillustrate::RenderStyle::Goodsell
+        .render_with_bounds(&scene)
+        .unwrap();
     assert_eq!(origin, [27, 14]);
     assert_eq!((image.width, image.height), (43, 35));
-    assert_eq!(image, oxillustrate::render(&scene).unwrap());
+    assert_eq!(
+        image,
+        oxillustrate::RenderStyle::Goodsell.render(&scene).unwrap()
+    );
     let alpha = image.alpha.as_ref().unwrap();
     let mut restored = vec![0; (scene.width * scene.height) as usize];
     for row in 0..image.height {
@@ -83,7 +88,9 @@ fn crop_origin_reconstructs_asymmetric_canvas_coverage_including_white_atoms() {
         }
     }
     scene.background = Some([1.0; 3]);
-    let (opaque, opaque_origin) = oxillustrate::render_with_bounds(&scene).unwrap();
+    let (opaque, opaque_origin) = oxillustrate::RenderStyle::Goodsell
+        .render_with_bounds(&scene)
+        .unwrap();
     assert_eq!(opaque_origin, origin);
     assert_eq!((opaque.width, opaque.height), (image.width, image.height));
     assert!(opaque.alpha.is_none());
@@ -111,6 +118,7 @@ fn cli_crop_metadata_matches_library_and_protects_all_destinations() {
             .arg(&input)
             .arg("--scene")
             .arg(&settings_path)
+            .arg("--lossless")
             .arg("--output")
             .arg(&output)
             .arg("--metadata")
@@ -433,11 +441,12 @@ fn cli_errors_preserve_input_config_and_existing_output() {
 #[test]
 fn transparent_formats_preserve_alpha_and_composite_without_a_matte() {
     for adaptive in [false, true] {
-        check_transparent_formats(adaptive);
+        check_transparent_formats(oxillustrate::RenderStyle::Goodsell, adaptive);
     }
+    check_transparent_formats(Default::default(), true);
 }
 
-fn check_transparent_formats(adaptive: bool) {
+fn check_transparent_formats(style: oxillustrate::RenderStyle, adaptive: bool) {
     let temporary = TemporaryDirectory::new();
     let input = temporary.0.join("one.pdb");
     fs::write(&input, PDB).unwrap();
@@ -449,8 +458,9 @@ fn check_transparent_formats(adaptive: bool) {
     };
     settings.framing.scale = Some(10.0);
     settings.outlines.adaptive = adaptive;
-    let transparent =
-        oxillustrate::render(&oxillustrate::prepare_scene(&structure, &settings).unwrap()).unwrap();
+    let transparent = style
+        .render(&oxillustrate::prepare_scene(&structure, &settings).unwrap())
+        .unwrap();
     let alpha = transparent.alpha.as_ref().unwrap();
     assert!(alpha.contains(&0) && alpha.contains(&255));
     assert!(alpha.iter().any(|value| (1..255).contains(value)));
@@ -464,9 +474,9 @@ fn check_transparent_formats(adaptive: bool) {
     }
     for background in [0_u8, 255] {
         settings.background = Some([f64::from(background) / 255.0; 3]);
-        let opaque =
-            oxillustrate::render(&oxillustrate::prepare_scene(&structure, &settings).unwrap())
-                .unwrap();
+        let opaque = style
+            .render(&oxillustrate::prepare_scene(&structure, &settings).unwrap())
+            .unwrap();
         assert!(opaque.alpha.is_none());
         for ((rgb, &alpha), expected) in transparent
             .pixels
@@ -497,6 +507,15 @@ fn check_transparent_formats(adaptive: bool) {
         image::ImageFormat::WebP
     );
     let decoded = image::open(&png).unwrap().to_rgba8();
+    let compressed = image::open(&webp).unwrap().to_rgba8();
+    assert_eq!(decoded.dimensions(), compressed.dimensions());
+    assert!(
+        decoded
+            .pixels()
+            .zip(compressed.pixels())
+            .all(|(a, b)| a[3] == b[3])
+    );
+    transparent.save_webp_lossless(&webp).unwrap();
     assert_eq!(decoded, image::open(&webp).unwrap().to_rgba8());
     for (pixel, (rgb, &alpha)) in decoded
         .pixels()
@@ -527,6 +546,23 @@ fn check_transparent_formats(adaptive: bool) {
 }
 
 #[test]
+fn opaque_webp_preserves_dimensions_without_alpha() {
+    let temporary = TemporaryDirectory::new();
+    let path = temporary.0.join("opaque.webp");
+    let image = RenderedImage {
+        width: 16,
+        height: 16,
+        dpi: 300,
+        pixels: (0..=255).flat_map(|v| [v, 255 - v, 80]).collect(),
+        alpha: None,
+    };
+    image.save_webp(&path).unwrap();
+    let decoded = image::open(path).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (16, 16));
+    assert!(!decoded.color().has_alpha());
+}
+
+#[test]
 fn cli_source_and_background_selection_preserve_inputs_and_outputs() {
     let temporary = TemporaryDirectory::new();
     let input = temporary.0.join("one.pdb");
@@ -546,6 +582,7 @@ fn cli_source_and_background_selection_preserve_inputs_and_outputs() {
             .arg("--output")
             .arg(&output)
             .args([
+                "--lossless",
                 "--background",
                 background,
                 "--width",
@@ -582,4 +619,87 @@ fn cli_source_and_background_selection_preserve_inputs_and_outputs() {
         assert_eq!(fs::read_to_string(&output).unwrap(), "keep existing output");
     }
     assert_eq!(fs::read_to_string(&input).unwrap(), PDB);
+}
+
+#[test]
+fn default_formats_share_the_editable_drawing_and_registration() {
+    let tmp = TemporaryDirectory::new();
+    let input = tmp.0.join("sample.cif");
+    fs::write(&input, include_str!("../examples/sample.cif")).unwrap();
+    let settings = SceneSettings {
+        width: 180,
+        height: 120,
+        ..SceneSettings::default()
+    };
+    let structure = oxillustrate::load_structure(&input).unwrap();
+    let scene = oxillustrate::prepare_scene(&structure, &settings).unwrap();
+    let doc = oxillustrate::render_svg(&scene, Default::default()).unwrap();
+    let bitmap = doc.rasterize().unwrap();
+    assert_eq!(bitmap, oxillustrate::render(&scene).unwrap());
+    assert!(doc.as_str().contains("<radialGradient"));
+    assert!(!doc.as_str().contains("<image"));
+    let metadata = tmp.0.join("crop.json");
+    for format in ["SVG", "png", "webp"] {
+        let output = tmp.0.join(format!("sample.{format}"));
+        let result = Command::new(env!("CARGO_BIN_EXE_illustrate"))
+            .arg(&input)
+            .args(["--width", "180", "--height", "120", "--metadata"])
+            .arg(&metadata)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let actual: serde_json::Value =
+            serde_json::from_slice(&fs::read(&metadata).unwrap()).unwrap();
+        assert_eq!(actual["crop_origin"], serde_json::json!(doc.crop_origin()));
+        if format == "SVG" {
+            let svg = fs::read_to_string(&output).unwrap();
+            assert!(svg.contains("<svg") && svg.contains("<radialGradient"));
+        } else {
+            let decoded = image::open(&output).unwrap().to_rgba8();
+            assert_eq!([decoded.width(), decoded.height()], doc.dimensions());
+            if format == "webp" {
+                // VP8 is the lossy frame type. VP8L is reserved for --lossless.
+                assert!(
+                    fs::read(&output)
+                        .unwrap()
+                        .windows(4)
+                        .any(|chunk| chunk == b"VP8 ")
+                );
+            }
+            assert!(decoded.pixels().any(|pixel| pixel[3] == 0));
+            assert!(decoded.pixels().any(|pixel| pixel[3] == 255));
+        }
+    }
+}
+
+#[test]
+fn incompatible_styles_fail_before_overwriting_existing_output() {
+    let tmp = TemporaryDirectory::new();
+    for (ext, flags) in [
+        ("svg", &["--style", "goodsell"][..]),
+        ("png", &["--style", "goodsell", "--lighting", "ambient"]),
+        ("png", &["--style", "vector", "--reference-outlines"]),
+        ("svg", &["--adaptive-outlines"]),
+        ("webp", &["--keep-hidden"]),
+        ("png", &["--lossless"]),
+        ("svg", &["--lossless"]),
+    ] {
+        let path = tmp.0.join(format!("existing.{ext}"));
+        fs::write(&path, "preserve").unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_illustrate"))
+            .arg("examples/sample.pdb")
+            .args(flags)
+            .arg("-o")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert_eq!(fs::read_to_string(path).unwrap(), "preserve");
+    }
 }

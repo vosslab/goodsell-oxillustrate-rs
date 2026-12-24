@@ -123,7 +123,7 @@ fn offset_bounds(center: f64, radius: f64, dimension: u32) -> (i64, i64) {
     (start, end)
 }
 
-fn validate(scene: &Scene) -> Result<(usize, f64), Error> {
+pub(crate) fn validate(scene: &Scene) -> Result<(usize, f64), Error> {
     let settings = SceneSettings {
         width: scene.width,
         height: scene.height,

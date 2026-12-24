@@ -136,7 +136,7 @@ def main() -> None:
 		for input_path in [plain, compressed]:
 			image_path = samples / f'{input_path.name}.png'
 			# ASVS 1.2.5: paths remain argument-vector values, never shell source.
-			command = [str(root / 'target/release/illustrate'), str(input_path),
+			command = [str(root / 'target/release/illustrate'), str(input_path), '--style', 'goodsell',
 				'--output', str(image_path), '--width', '128', '--height', '128']
 			subprocess.run(command, capture_output=True, check=True)
 			pixels = PIL.Image.open(image_path).tobytes()

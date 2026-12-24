@@ -45,6 +45,9 @@ impl Cell {
 /// target tested for removal, but never enlarges an occluder.
 pub(super) fn visible_with_padding(disks: &[Disk], padding: impl Fn(usize) -> f64) -> Vec<bool> {
     let span = disks.iter().map(|disk| disk[2]).fold(0.0, f64::max);
+    if span <= SAFETY_INSET {
+        return vec![true; disks.len()];
+    }
     let mut grid: HashMap<[i64; 2], Vec<Disk>> = HashMap::new();
     let mut answer = vec![true; disks.len()];
     let mut candidates = Vec::new();

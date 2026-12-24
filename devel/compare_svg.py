@@ -15,7 +15,7 @@ import PIL.ImageChops
 import PIL.ImageStat
 
 OUTPUT = pathlib.Path('target/outline_comparison')
-SVG = 'target/release/examples/protein_svg'
+BINARY = 'target/release/illustrate'
 VARIANTS = {
 	'contact': ['--lighting', 'contact', '--outlines', 'depth'],
 	'ambient': ['--lighting', 'ambient', '--outlines', 'depth'],
@@ -61,7 +61,7 @@ def check_svg(path: pathlib.Path) -> None:
 	"""Validate generated vector elements, unique IDs and local paint references."""
 	ids = set()
 	refs = set()
-	for _, node in xml.etree.ElementTree.iterparse(path):  # nosec B314: local SVG just emitted by protein_svg.
+	for _, node in xml.etree.ElementTree.iterparse(path):  # nosec B314: local SVG just emitted by illustrate.
 		tag = node.tag.split('}')[-1]
 		if tag not in ('svg', 'desc', 'defs', 'radialGradient', 'stop', 'g', 'rect', 'circle', 'path'):
 			raise ValueError(f'Unexpected SVG element {tag} in {path}')
@@ -89,7 +89,7 @@ def compare_case(identifier: str, size: int, scene: pathlib.Path, writer: csv.Di
 	for name, options in variants.items():
 		path = pathlib.Path(f'{base}-{name}.png')
 		if name in ('adaptive', 'reference'):
-			command = ['target/release/illustrate', source, '--scene', str(scene), '-o', str(path)]
+			command = [BINARY, source, '--style', 'goodsell', '--scene', str(scene), '-o', str(path)]
 			start = time.perf_counter()
 			subprocess.run(command + options, check=True)
 			export = round(time.perf_counter() - start, 4)
@@ -97,7 +97,10 @@ def compare_case(identifier: str, size: int, scene: pathlib.Path, writer: csv.Di
 			length = path.stat().st_size
 		else:
 			svg = path.with_suffix('.svg')
-			export = run([SVG, source, str(scene)] + options, svg)
+			command = [BINARY, source, '--scene', str(scene), '-o', str(svg)]
+			start = time.perf_counter()
+			subprocess.run(command + options, check=True)
+			export = round(time.perf_counter() - start, 4)
 			preview = run(['rsvg-convert', str(svg)], path)
 			length = svg.stat().st_size
 			check_svg(svg)
@@ -134,7 +137,7 @@ def main() -> None:
 				files = [str(OUTPUT / f'{code}-{size}-{mode}.png')
 					for code in ('2LYZ', '1JJ2') for mode in modes]
 				subprocess.run(['magick', 'montage', '-background', 'none', *files,
-					'-tile', f'{len(modes)}x2', '-geometry', '+6+6', '-define', 'webp:lossless=true',
+					'-tile', f'{len(modes)}x2', '-geometry', '+6+6', '-quality', '90',
 					str(OUTPUT / f'{label}_{size}.webp')], check=True)
 
 

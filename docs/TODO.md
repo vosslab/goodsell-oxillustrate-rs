@@ -5,7 +5,7 @@
 1. **Transparent backgrounds and alpha output.** New scenes default to transparent. PNG preserves
    alpha and molecular outlines without a white matte. `--background transparent|white|black`
    overrides scene settings; explicit RGB scene backgrounds remain opaque.
-2. **Native WebP output.** `.webp` selects lossless native encoding, including transparency.
+2. **Native WebP output.** `.webp` selects native quality-90 encoding, including transparency.
    `.png` remains available. Encoded output matches the selected extension.
 3. **Native PDB downloads.** `--pdb 1lmb` downloads mmCIF from RCSB and renders without `curl`.
    Local files remain supported; the two input forms are mutually exclusive.

@@ -65,12 +65,12 @@ across chain groups. Cull only when later opaque disks cover the whole operation
 including any boundary stroke, with a one-unit inset. Compute bounds before removal.
 Keep uncertain cases and compare full and reduced images after changes.
 
-**Owner.** [SVG exporter](../examples/protein_svg.rs) and its
-[geometry modules](../examples/protein_svg/).
+**Owner.** [SVG exporter](../src/vector.rs) and its
+[visibility checks](../src/vector/visibility.rs).
 
 ### Scale-aware raster borders
 
-**Decision.** Default to adaptive outlines and keep the reference kernels selectable. Place strokes
+**Decision.** In Goodsell mode, default to adaptive outlines and keep the reference kernels selectable. Place strokes
 between adjacent samples and use pixels per Angstrom to set stroke width and depth detail.
 
 **Why.** A fixed neighborhood can darken dense assemblies and leave thin edges on close-ups.
@@ -87,18 +87,23 @@ alpha composition, trim bounds and diagnostic output.
 
 **Owner.** [src/outlines.rs](../src/outlines.rs) and [src/render.rs](../src/render.rs).
 
-### Geometry-only SVG experiment
+### Vector drawing as the default
 
-**Decision.** Keep SVG generation in a Rust example that consumes the prepared scene and draws
-depth-ordered circles with recessed black borders.
+**Decision.** Render a single SVG document from the prepared scene. Save it directly
+or rasterize it in process with resvg for PNG and WebP. Keep the per-pixel renderer
+available as `RenderStyle::Goodsell` and `--style goodsell`.
 
-**Why.** This tests scalable output independently of the pixel-based surface renderer.
+**Why.** The vector look was preferred for classroom illustrations. In the
+[eight-scene comparison](COMPARISON.md#eight-gallery-structures) vector PNG export was
+faster on six scenes. Goodsell required substantially less time and memory on rhinovirus.
 
-**Consequence.** The example shares molecular selection and projection. Its overlap, shading
-and line placement are approximations. Reuse gradients by depth-tinted color and local
-lighting, with reduced contrast at small projection scales.
+**Consequence.** Format and style are independent. Reject incompatible options. Keep
+the same crop origin for all vector formats. Skip lighting for omitted fills while
+keeping every potential shadow caster. Run reference comparisons explicitly in Goodsell
+mode. The choice of renderer must stay stable across molecule sizes.
 
-**Owner.** [examples/protein_svg.rs](../examples/protein_svg.rs).
+**Owner.** [Render styles](../src/render.rs), [vector geometry](../src/vector.rs)
+and [SVG document](../src/svg_document.rs).
 
 ### SVG contact shadows
 
@@ -109,12 +114,12 @@ to eight angles and both strength and edge position to three levels for gradient
 **Why.** On 1JJ2 the single-fill approach kept the silhouette unchanged and rendered much
 faster than adding a translucent circle per contact.
 
-**Consequence.** Each atom still draws two circles. The shading represents one dominant
+**Consequence.** Each visible atom uses one opaque fill. The shading represents one dominant
 neighbor, so several weak contacts do not accumulate. The grid and contact calculation
 are independent of SVG output.
 
-**Owner.** [contact.rs](../examples/protein_svg/contact.rs) computes contacts.
-[protein_svg.rs](../examples/protein_svg.rs) defines lighting modes and paints.
+**Owner.** [contact.rs](../src/vector/contact.rs) computes contacts.
+[vector.rs](../src/vector.rs) defines lighting modes and paints.
 
 ### Native licensing and reference lifetime
 
@@ -226,11 +231,12 @@ now explicitly defers tile binning and threading until a measured workload justi
 
 **Decision.** Background is an optional RGB value: absent/null is transparent and an explicit
 color is opaque. One `--background transparent|white|black` option overrides JSON. Keep RGB pixels
-and optional straight alpha in the owned image; choose PNG or lossless WebP by output extension.
+and optional straight alpha in the owned image; choose PNG or WebP by output extension.
 
 **Why.** Slide and poster reuse benefits from transparency. Optional color preserves existing
-RGB scene files without separate color/opacity settings. The existing image crate supplies both
-encoders; lossless WebP preserves the rendered pixels without a quality setting or native libwebp.
+RGB scene files without separate color/opacity settings. Use libwebp at quality 90 to keep
+slide decks and previews small while preserving alpha. The image crate supplies exact RGB
+and alpha for explicit `--lossless` exports. Both paths write EXIF resolution.
 
 **Consequence.** Atom pixels are opaque. Outline-only pixels carry black and outline coverage as
 alpha, rather than a white matte. Both encoders share atomic replacement and buffer validation.
@@ -244,7 +250,7 @@ Rust callers provide `Some(rgb)` for opaque backgrounds and `alpha: None` for op
 
 **Decision.** Default to 300 dpi and trim the finished image to atom/outline coverage with three
 pixels of available padding. Expose `--dpi`; JSON remains optional and can save DPI alongside
-appearance settings. Trimming is unconditional. Keep one JSON scene format and native PNG/WebP.
+appearance settings. Trimming is unconditional. Keep one JSON scene format and native SVG, PNG and WebP output.
 
 **Why.** Print placement needs resolution metadata and enough raster pixels. Coverage-based
 trimming retains white atoms on white backgrounds and faint alpha outlines. Existing pixel
