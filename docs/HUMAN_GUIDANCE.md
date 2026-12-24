@@ -8,6 +8,11 @@ origin belongs there too. Rules: [REPO_STYLE.md](REPO_STYLE.md).
 [PROPAGATED HEADER - ENTRIES BELOW ARE YOURS]
 <!-- VENDORED HEADER: END -->
 
+- 2026-12-23: Add geometry-based contact shadows to the SVG renderer.
+
+- 2026-12-23: While the project is pre-production, improve the design freely. Test proposed
+  methods with small experiments and measurements before settling on an approach.
+
 - 2026-12-23: Explore gradients and other SVG techniques for molecular illustrations.
 
 - 2026-12-23: Make adaptive outlines the default.

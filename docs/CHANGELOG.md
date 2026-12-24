@@ -4,6 +4,10 @@
 
 ### Additions and New Features
 
+- Add geometry-based contact shadows to the SVG example. Replace the prototype `--flat`
+  switch with `--lighting contact|gradient|flat`. Default to contact lighting. Include the
+  [editable 2LYZ example](screenshots/2lyz_contact.svg) and two-scale comparisons.
+
 - Shade editable SVG circles with shared radial gradients. Keep the original depth tint
   available with `--flat`. Add 2LYZ and 1JJ2 shading comparisons and a standalone
   [lysozyme SVG](screenshots/2lyz_gradient.svg).
@@ -18,6 +22,13 @@
   `OutlineSettings` literals should add `adaptive: true` for the new default.
 - Add a geometry-only [SVG example](../examples/protein_svg.rs) and compare both raster
   styles with SVG for lysozyme and GroEL/GroES at two scales in [USAGE.md](USAGE.md).
+
+### Decisions and Failures
+
+- A translucent overlay per contact darkened lysozyme excessively. On the 800-pixel 1JJ2
+  example, local rsvg-convert runs took 15.2 seconds for overlays (20.5 MB), 1.6 seconds
+  for contact fills (14.7 MB), and 1.6 seconds for ordinary gradients (12.4 MB). These
+  single-run timings guided design selection. They are not performance guarantees.
 
 ## 2026-11-12
 

@@ -250,14 +250,18 @@ use `"outlines": {"contour_enabled": false}`. These are scene settings passed wi
 
 ## Experimental SVG output
 
-**Left to right** are adaptive raster, flat SVG and shaded SVG for 2LYZ and 1JJ2.
-The broad highlight and darker lower edge give lysozyme more depth. The effect is subtle
-on the ribosome because each atom covers fewer pixels.
+**Left to right** are adaptive raster, uniform gradient SVG and contact-shadow SVG.
+The top row shows 2LYZ and the bottom row shows 1JJ2. Contact lighting moves the dark
+edge toward a nearby foreground atom. Look at the overlapping gold lobes in lysozyme.
+The effect is subtler on the ribosome because each atom covers fewer pixels.
 
-![Adaptive raster, flat SVG and shaded SVG at 320 pixels](screenshots/svg_gradient_320.webp)
+![Adaptive raster, gradients and contact shadows at 320 pixels](screenshots/svg_contact_320.webp)
 
-[Compare at 800 pixels](screenshots/svg_gradient_800.webp) or
-[open the editable lysozyme SVG](screenshots/2lyz_gradient.svg).
+[Compare at 800 pixels](screenshots/svg_contact_800.webp) or
+[open the editable lysozyme SVG with contact shadows](screenshots/2lyz_contact.svg).
+The [320-pixel](screenshots/svg_gradient_320.webp) and
+[800-pixel](screenshots/svg_gradient_800.webp) baseline sheets compare adaptive raster,
+flat fills and [uniform gradients](screenshots/2lyz_gradient.svg).
 
 Use a local coordinate file and a scene JSON file. The example writes SVG to standard output.
 Choose a separate output path because the shell opens it before the example runs.
@@ -273,15 +277,24 @@ the scene's assembly, orientation, atom rules, fog and background. It paints bla
 behind nearby colored circles so adjacent atoms merge. The file contains editable vector
 circles and scales without a pixel grid.
 
+Choose lighting after the Cargo `--` separator.
+
+| Option | Effect |
+| --- | --- |
+| `--lighting contact` (default) | Shade the strongest local overlap and use uniform lighting elsewhere |
+| `--lighting gradient` | Light every atom from the upper left |
+| `--lighting flat` | Keep depth tint alone |
+
+Disable shadows in the scene to retain just the base colors and fog. Changing a gradient
+in `<defs>` updates all atoms that share that color and lighting.
+
 Circle order follows atom centers, so intersecting surfaces can overlap differently.
-The SVG uses depth tint and shared radial gradients when scene shadows are enabled. Add
-`--flat` after the Cargo `--` to keep only the depth tint. Disable shadows in the scene
-to retain just the base colors and fog. In a vector editor, changing one gradient in
-`<defs>` updates every atom with that depth-tinted color.
+Contact shadows require projected overlap and fade out when the 3D gap reaches one
+receiving atom radius. This lighting cue does not indicate chemical bonding.
 
 The lighting is illustrative. Raster outline controls and separate subunit and residue
 lines are absent. Each projected atom contributes two circles, including hidden atoms.
-At 800 pixels the shaded files were about 158 KiB for 2LYZ and 11.9 MiB for 1JJ2.
+At 800 pixels the contact files were about 291 KiB for 2LYZ and 14.1 MiB for 1JJ2.
 
 ## Rust API
 

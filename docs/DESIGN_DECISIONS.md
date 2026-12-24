@@ -44,11 +44,26 @@ depth-ordered circles with recessed black borders.
 **Why.** This tests scalable output independently of the pixel-based surface renderer.
 
 **Consequence.** The example shares molecular selection and projection. Its overlap, shading
-and line placement are approximations. Reuse a radial gradient for each depth-tinted RGB
-color and reduce contrast at small projection scales. This keeps dense surfaces readable
-and lets editors adjust many atoms together. The flat option preserves the baseline.
+and line placement are approximations. Reuse gradients by depth-tinted color and local
+lighting, with reduced contrast at small projection scales.
 
 **Owner.** [examples/protein_svg.rs](../examples/protein_svg.rs).
+
+### SVG contact shadows
+
+**Decision.** Search nearby foreground spheres in a 3D grid. Use the strongest projected
+contact to orient a soft shadow within the receiving atom's fill. Quantize the direction
+to eight angles and both strength and edge position to three levels for gradient reuse.
+
+**Why.** On 1JJ2 the single-fill approach kept the silhouette unchanged and rendered much
+faster than adding a translucent circle per contact.
+
+**Consequence.** Each atom still draws two circles. The shading represents one dominant
+neighbor, so several weak contacts do not accumulate. The grid and contact calculation
+are independent of SVG output.
+
+**Owner.** [contact.rs](../examples/protein_svg/contact.rs) computes contacts.
+[protein_svg.rs](../examples/protein_svg.rs) defines lighting modes and paints.
 
 ### Native licensing and reference lifetime
 

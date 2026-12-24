@@ -23,9 +23,11 @@ for size in 320 800; do
 		target/release/illustrate "$out/$id.cif" --scene "$scene" -o "$base-adaptive.png"
 		target/release/examples/protein_svg "$out/$id.cif" "$scene" > "$base.svg"
 		rsvg-convert "$base.svg" > "$base-vector.png"
-		target/release/examples/protein_svg --flat "$out/$id.cif" "$scene" > "$base-flat.svg"
-		rsvg-convert "$base-flat.svg" > "$base-flat.png"
-		for image in "$base"-{reference,adaptive,flat,vector}.png; do
+		for lighting in flat gradient; do
+			target/release/examples/protein_svg --lighting "$lighting" "$out/$id.cif" "$scene" > "$base-$lighting.svg"
+			rsvg-convert "$base-$lighting.svg" > "$base-$lighting.png"
+		done
+		for image in "$base"-{reference,adaptive,flat,gradient,vector}.png; do
 			# Weight near-black pixels by alpha so transparent padding contributes nothing.
 			magick "$image" -channel R -fx 'max(max(r,g),b)<32/255 ? a : 0' +channel \
 				-format '%f near-black coverage = %[fx:100*mean.r/mean.a] percent\n' info:
@@ -33,6 +35,8 @@ for size in 320 800; do
 	done
 	magick montage -background none "$out"/{2LYZ,1JJ2}-$size-{reference,adaptive,flat}.png \
 		-tile 3x2 -geometry +6+6 -define webp:lossless=true "$out/comparison_$size.webp"
-	magick montage -background none "$out"/{2LYZ,1JJ2}-$size-{adaptive,flat,vector}.png \
+	magick montage -background none "$out"/{2LYZ,1JJ2}-$size-{adaptive,flat,gradient}.png \
 		-tile 3x2 -geometry +6+6 -define webp:lossless=true "$out/gradient_$size.webp"
+	magick montage -background none "$out"/{2LYZ,1JJ2}-$size-{adaptive,gradient,vector}.png \
+		-tile 3x2 -geometry +6+6 -define webp:lossless=true "$out/contact_$size.webp"
 done

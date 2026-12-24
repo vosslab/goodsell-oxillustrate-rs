@@ -1,9 +1,11 @@
 //! Experimental geometry-only SVG export.
 //!
-//! Usage: `cargo run --example protein_svg -- [--flat] INPUT SETTINGS > protein.svg`
+//! Usage: `cargo run --example protein_svg -- [--lighting flat|gradient|contact] INPUT SETTINGS > protein.svg`
 //! The SVG is a depth-ordered collection of atom circles. It deliberately does not use the
 //! raster outline, shading, or shadow passes, whose calculations are defined per output pixel.
 
+#[path = "protein_svg/contact.rs"]
+mod contact;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::Write;
@@ -14,15 +16,25 @@ use oxillustrate::{Scene, SceneSettings, Sphere, load_structure, prepare_scene};
 
 const PADDING: f64 = 3.0;
 const RIM_DARKENING: f64 = 0.16;
+const CONTACT_DARKENING: f64 = 0.26;
 
 #[derive(Parser)]
 #[command(about = "Write an editable molecular SVG to standard output")]
 struct Arguments {
     input: PathBuf,
     settings: PathBuf,
-    /// Keep the original flat, depth-tinted fills.
-    #[arg(long)]
-    flat: bool,
+    #[arg(long, value_enum, default_value_t = Lighting::Contact)]
+    lighting: Lighting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
+enum Lighting {
+    /// Depth tint only.
+    Flat,
+    /// Uniform illumination from the upper left.
+    Gradient,
+    /// Shade overlapping atoms according to local 3D geometry.
+    Contact,
 }
 
 fn border(scene: &Scene) -> f64 {
@@ -117,25 +129,59 @@ fn rgb([red, green, blue]: [u8; 3]) -> String {
     format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
-/// Keep the center broad and matte. Small atoms need less edge contrast to
-/// avoid turning a dense surface into a field of separate beads.
-fn gradient(output: &mut String, color: [u8; 3], strength: f64) {
+/// Each atom has one opaque fill. A contact replaces its generic rim with
+/// a soft shadow anchored to the nearest projected edge of the caster.
+fn gradient(output: &mut String, color: [u8; 3], strength: f64, shadow: contact::Contact) {
     let base = rgb(color);
-    let light = rgb(color.map(|v| (v as f64 + (255 - v) as f64 * 0.08 * strength).round() as u8));
-    let rim = rgb(color.map(|v| (v as f64 * (1.0 - RIM_DARKENING * strength)).round() as u8));
-    writeln!(
-        output,
-        r#"    <radialGradient id="atom-{}" cx="38%" cy="34%" r="70%">
+    let id = paint_id(color, shadow);
+    if shadow.level > 0 {
+        let [x, y] = shadow.center();
+        let edge = 0.5 - f64::from(shadow.edge) * 0.25;
+        let amount = f64::from(shadow.level) / 3.0;
+        let dark =
+            rgb(color
+                .map(|v| (v as f64 * (1.0 - CONTACT_DARKENING * amount * strength)).round() as u8));
+        writeln!(
+            output,
+            r#"    <radialGradient id="{id}" cx="{x:.3}" cy="{y:.3}" r="1">
+      <stop offset="{}" stop-color="{dark}"/>
+      <stop offset="{}" stop-color="{base}"/>
+    </radialGradient>"#,
+            edge - 0.08,
+            edge + 0.25
+        )
+        .unwrap();
+    } else {
+        let light =
+            rgb(color.map(|v| (v as f64 + (255 - v) as f64 * 0.08 * strength).round() as u8));
+        let rim = rgb(color.map(|v| (v as f64 * (1.0 - RIM_DARKENING * strength)).round() as u8));
+        writeln!(
+            output,
+            r#"    <radialGradient id="{id}" cx="38%" cy="34%" r="70%">
       <stop offset="0" stop-color="{light}"/>
       <stop offset="0.60" stop-color="{base}"/>
       <stop offset="1" stop-color="{rim}"/>
-    </radialGradient>"#,
-        &base[1..]
-    )
-    .unwrap();
+    </radialGradient>"#
+        )
+        .unwrap();
+    }
 }
 
-fn svg(scene: &Scene, flat: bool) -> Result<String, String> {
+fn paint_id(color: [u8; 3], shadow: contact::Contact) -> String {
+    let base = format!("atom-{}", &rgb(color)[1..]);
+    if shadow.level == 0 {
+        base
+    } else {
+        format!(
+            "{base}-{}{}{}",
+            shadow.direction,
+            shadow.level,
+            shadow.edge + 1
+        )
+    }
+}
+
+fn svg(scene: &Scene, lighting: Lighting) -> Result<String, String> {
     let spheres = visible_spheres(scene);
     if spheres.is_empty() {
         return Err("scene has no visible spheres".into());
@@ -158,14 +204,29 @@ fn svg(scene: &Scene, flat: bool) -> Result<String, String> {
         .iter()
         .map(|s| channels(fogged_color(scene, s, back, front)))
         .collect();
-    let shaded = !flat && scene.shadows.enabled && scene.shadows.brightness_floor < 1.0;
+    let shaded =
+        lighting != Lighting::Flat && scene.shadows.enabled && scene.shadows.brightness_floor < 1.0;
+    let contacts = if shaded && lighting == Lighting::Contact {
+        contact::contacts(&spheres)
+    } else {
+        vec![contact::Contact::default(); spheres.len()]
+    };
     if shaded {
-        let strength = (scene.pixels_per_angstrom / 7.0)
-            .clamp(0.2, 1.0)
-            .min((1.0 - scene.shadows.brightness_floor) / RIM_DARKENING);
+        let scale = (scene.pixels_per_angstrom / 7.0).clamp(0.2, 1.0);
         output.push_str("  <defs>\n");
-        for color in colors.iter().copied().collect::<BTreeSet<_>>() {
-            gradient(&mut output, color, strength);
+        for (color, shadow) in colors
+            .iter()
+            .copied()
+            .zip(contacts.iter().copied())
+            .collect::<BTreeSet<_>>()
+        {
+            let contrast = if shadow.level == 0 {
+                RIM_DARKENING
+            } else {
+                CONTACT_DARKENING
+            };
+            let strength = scale.min((1.0 - scene.shadows.brightness_floor) / contrast);
+            gradient(&mut output, color, strength, shadow);
         }
         output.push_str("  </defs>\n");
     }
@@ -186,14 +247,15 @@ fn svg(scene: &Scene, flat: bool) -> Result<String, String> {
     let recess = (3.0 * scene.pixels_per_angstrom).max(9.0);
     let mut ink = spheres.iter().peekable();
     output.push_str("  <g id=\"molecular-surface\">\n");
-    for (sphere, color) in spheres.iter().zip(colors) {
+    for (index, (sphere, color)) in spheres.iter().zip(colors).enumerate() {
         while let Some(disk) = ink.next_if(|disk| disk.center[2] - recess <= sphere.center[2]) {
             circle(&mut output, disk, disk.radius + border(scene), "#000");
         }
-        let mut fill = rgb(color);
-        if shaded {
-            fill = format!("url(#atom-{})", &fill[1..]);
-        }
+        let fill = if shaded {
+            format!("url(#{})", paint_id(color, contacts[index]))
+        } else {
+            rgb(color)
+        };
         circle(&mut output, sphere, sphere.radius, &fill);
     }
     output.push_str("  </g>\n</svg>\n");
@@ -215,7 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let structure = load_structure(args.input)?;
     let scene = prepare_scene(&structure, &settings)?;
     let mut stdout = std::io::BufWriter::new(std::io::stdout().lock());
-    stdout.write_all(svg(&scene, args.flat)?.as_bytes())?;
+    stdout.write_all(svg(&scene, args.lighting)?.as_bytes())?;
     stdout.flush()?;
     Ok(())
 }
@@ -257,15 +319,68 @@ mod tests {
     }
 
     #[test]
+    fn contacts_follow_front_neighbors_across_cells_and_ignore_depth_gaps() {
+        // Radius 5 gives 15-unit cells. These centers straddle all three boundaries.
+        let receiver = sphere(14.0, 14.0, -17.0, [1.0; 3]);
+        let caster = sphere(17.0, 18.0, -12.0, [1.0; 3]);
+        let shadows = contact::contacts(&[&receiver, &caster]);
+        assert_eq!(shadows[0].level, 3);
+        assert_eq!(shadows[0].direction, 1);
+        assert_eq!(shadows[0].edge, 0);
+        assert_eq!(shadows[1], contact::Contact::default());
+        let weaker = sphere(14.0, 9.0, -16.0, [1.0; 3]);
+        assert_eq!(
+            contact::contacts(&[&receiver, &weaker, &caster])[0],
+            shadows[0]
+        );
+        for other in [
+            sphere(14.0, 19.0, -17.0, [1.0; 3]),
+            sphere(14.0, 19.0, -2.0, [1.0; 3]),
+            sphere(14.0, 24.0, -12.0, [1.0; 3]),
+        ] {
+            assert_eq!(
+                contact::contacts(&[&receiver, &other])[0],
+                contact::Contact::default()
+            );
+        }
+    }
+
+    #[test]
+    fn contact_changes_only_the_receiving_fill_and_honors_disabled_shadows() {
+        let mut scene = scene(vec![
+            sphere(20.0, 20.0, -10.0, [1.0; 3]),
+            sphere(20.0, 25.0, -5.0, [1.0; 3]),
+        ]);
+        assert_eq!(svg(&scene, Lighting::Contact), svg(&scene, Lighting::Flat));
+        scene.shadows.enabled = true;
+        let contact = svg(&scene, Lighting::Contact).unwrap();
+        let gradient = svg(&scene, Lighting::Gradient).unwrap();
+        assert!(contact.contains("cx=\"1.000\" cy=\"0.500\""));
+        assert_eq!(contact.matches("<circle").count(), 4);
+        assert_ne!(contact, gradient);
+        let front_fill = |image: &str| {
+            image
+                .lines()
+                .filter(|line| line.contains("<circle"))
+                .next_back()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(front_fill(&contact), front_fill(&gradient));
+        scene.shadows.brightness_floor = 1.0;
+        assert_eq!(svg(&scene, Lighting::Contact), svg(&scene, Lighting::Flat));
+    }
+
+    #[test]
     fn shared_gradients_preserve_flat_geometry_and_respect_shadow_settings() {
         let mut scene = scene(vec![
             sphere(30.0, 40.0, -5.0, [1.0, 0.0, 0.0]),
             sphere(40.0, 40.0, -5.0, [1.0, 0.0, 0.0]),
         ]);
-        let flat = svg(&scene, false).unwrap();
+        let flat = svg(&scene, Lighting::Contact).unwrap();
         scene.shadows.enabled = true;
-        assert_eq!(svg(&scene, true).unwrap(), flat);
-        let shaded = svg(&scene, false).unwrap();
+        assert_eq!(svg(&scene, Lighting::Flat).unwrap(), flat);
+        let shaded = svg(&scene, Lighting::Contact).unwrap();
         assert_eq!(
             shaded.matches("<radialGradient id=\"atom-ff0000\"").count(),
             1
@@ -285,7 +400,7 @@ mod tests {
                 sphere(40.0, 40.0, -2.0, [1.0, 0.0, 0.0]),
                 sphere(40.0, 40.0, -10.0, [0.0, 0.0, 1.0]),
             ]),
-            false,
+            Lighting::Contact,
         )
         .unwrap();
         let blue = image.find("fill=\"#0000ff\"").unwrap();
@@ -304,7 +419,7 @@ mod tests {
             sphere(20.0, -50.0, -1.0, [0.0; 3]),
         ]);
         scene.background = Some([1.0; 3]);
-        let image = svg(&scene, false).unwrap();
+        let image = svg(&scene, Lighting::Contact).unwrap();
         assert!(image.contains("viewBox=\"30 10 22 20\""));
         assert!(image.contains("<rect"));
         assert_eq!(image.matches("<circle").count(), 4);
@@ -322,7 +437,7 @@ mod tests {
             front: 1.0,
             back: 0.0,
         };
-        let image = svg(&scene, false).unwrap();
+        let image = svg(&scene, Lighting::Contact).unwrap();
         assert!(image.contains("fill=\"#ffffff\""));
         assert!(image.contains("fill=\"#ff0000\""));
     }
